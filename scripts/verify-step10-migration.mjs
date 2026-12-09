@@ -331,6 +331,16 @@ assert.match(recipientMigration, /CREATE OR REPLACE FUNCTION public\.resolver_de
 assert.match(recipientMigration, /This migration is already applied\. Never replay it/);
 assert.doesNotMatch(recipientMigration, /Review and explicit authorization are required before production execution/i);
 console.log('PASS — Nov 21 applied migration filename, hosted statement provenance, and no-replay invariant');
+// A reviewed forward candidate must remain distinct from the verified LIVE ledger.
+for (const pending of ledgerManifest.pending_forward_migrations || []) {
+  assert.equal(pending.applied_to_live,false);
+  assert.equal(pending.execution_status,'pending_review_not_applied');
+  assert.ok(ledgerManifest.expected_files.includes(pending.file));
+  assert.ok(!(ledgerManifest.forward_migrations || []).some(f=>f.file===pending.file));
+  const source=readFileSync('supabase/migrations/'+pending.file,'utf8').replace(/^\uFEFF/,'').replace(/\r\n/g,'\n').replace(/\r/g,'\n');
+  const bytes=Buffer.from(source,'utf8');
+  assert.equal(createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex'),pending.repository_blob_sha,'Pending migration source drift: '+pending.file);
+}
 assert.deepEqual(
   migrationFiles,
   [...ledgerManifest.expected_files].sort(),
