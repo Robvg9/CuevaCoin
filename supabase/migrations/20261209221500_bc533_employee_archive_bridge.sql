@@ -3,13 +3,14 @@
 CREATE TABLE fortuna_private.bc_employee_archive_link (
  perfil_id uuid PRIMARY KEY REFERENCES public.perfiles(id),
  bc_usuario_id uuid NOT NULL UNIQUE,
+ archivo_id uuid,
  estado text NOT NULL DEFAULT 'VINCULADO' CHECK(estado IN ('VINCULADO','ARCHIVADO','RESTAURANDO')),
  actualizado_en timestamptz NOT NULL DEFAULT now()
 );
 ALTER TABLE fortuna_private.bc_employee_archive_link ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON fortuna_private.bc_employee_archive_link FROM PUBLIC,anon,authenticated;
 
-CREATE FUNCTION public.cc_bc_employee_archive(p_admin_id uuid,p_perfil_id uuid,p_bc_usuario_id uuid,p_accion text) RETURNS jsonb
+CREATE FUNCTION public.cc_bc_employee_archive(p_admin_id uuid,p_perfil_id uuid,p_bc_usuario_id uuid,p_accion text,p_archivo_id uuid DEFAULT NULL) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path TO public,pg_temp AS $f$
 DECLARE u public.perfiles%ROWTYPE; v_admin public.perfiles%ROWTYPE; j fortuna_private.bc_employee_archive_link%ROWTYPE;
 BEGIN
@@ -29,28 +30,33 @@ BEGIN
   IF coalesce(u.saldo,0)<>0 THEN RAISE EXCEPTION 'La dependienta conserva saldo en CuevaCoin. Liquídalo antes de archivar.' USING ERRCODE='23514';END IF;
   IF EXISTS(SELECT 1 FROM public.solicitudes_retiro WHERE usuario_id=u.id AND estado='pendiente') THEN RAISE EXCEPTION 'Hay retiros pendientes de resolver.' USING ERRCODE='23514';END IF;
   IF p_accion='ARCHIVAR' THEN
-   INSERT INTO fortuna_private.bc_employee_archive_link(perfil_id,bc_usuario_id,estado)
-    VALUES(u.id,p_bc_usuario_id,'ARCHIVADO') ON CONFLICT(perfil_id) DO UPDATE SET estado='ARCHIVADO',actualizado_en=now();
+   IF p_archivo_id IS NULL OR (j.estado='RESTAURANDO') OR (j.estado='VINCULADO' AND j.archivo_id=p_archivo_id) OR (j.estado='ARCHIVADO' AND j.archivo_id IS DISTINCT FROM p_archivo_id) THEN RAISE EXCEPTION 'Operación de archivo caducada o incompatible.' USING ERRCODE='23514';END IF;
+   INSERT INTO fortuna_private.bc_employee_archive_link(perfil_id,bc_usuario_id,estado,archivo_id)
+    VALUES(u.id,p_bc_usuario_id,'ARCHIVADO',p_archivo_id) ON CONFLICT(perfil_id) DO UPDATE SET estado='ARCHIVADO',archivo_id=excluded.archivo_id,actualizado_en=now();
    IF u.estado<>'archivado' THEN
     UPDATE public.perfiles SET estado='archivado' WHERE id=u.id;
     INSERT INTO public.auditoria(usuario_id,usuario_nombre,accion) VALUES(v_admin.id,coalesce(v_admin.nombre,v_admin.usuario),'Archivó mediante BattleCruiser: '||u.id::text||'. Historial conservado.');
    END IF;
   END IF;
  ELSIF p_accion='RESTAURAR' THEN
-  IF j.perfil_id IS NULL OR j.estado NOT IN ('ARCHIVADO','RESTAURANDO') THEN RAISE EXCEPTION 'No existe archivo coordinado.' USING ERRCODE='23514';END IF;
+  IF j.perfil_id IS NULL OR j.archivo_id IS DISTINCT FROM p_archivo_id OR j.estado NOT IN ('ARCHIVADO','RESTAURANDO','VINCULADO') THEN RAISE EXCEPTION 'No existe archivo coordinado.' USING ERRCODE='23514';END IF;
+  IF j.estado='VINCULADO' THEN
+   IF u.estado='inactivo' THEN RETURN jsonb_build_object('ok',true,'perfil_id',u.id,'estado',u.estado,'saldo',u.saldo); END IF;
+   RAISE EXCEPTION 'Restauración anterior ya finalizada.' USING ERRCODE='23514';
+  END IF;
   UPDATE fortuna_private.bc_employee_archive_link SET estado='RESTAURANDO',actualizado_en=now() WHERE perfil_id=u.id;
   IF u.estado='archivado' THEN
    UPDATE public.perfiles SET estado='inactivo' WHERE id=u.id;
    INSERT INTO public.auditoria(usuario_id,usuario_nombre,accion) VALUES(v_admin.id,coalesce(v_admin.nombre,v_admin.usuario),'Restauró como inactivo mediante BattleCruiser: '||u.id::text);
   ELSIF u.estado<>'inactivo' THEN RAISE EXCEPTION 'Estado de restauración incompatible.' USING ERRCODE='23514';END IF;
  ELSE
-  IF j.perfil_id IS NULL OR j.estado NOT IN ('RESTAURANDO','VINCULADO') OR u.estado<>'inactivo' THEN RAISE EXCEPTION 'Restauración no confirmada.' USING ERRCODE='23514';END IF;
+  IF j.perfil_id IS NULL OR j.archivo_id IS DISTINCT FROM p_archivo_id OR j.estado NOT IN ('RESTAURANDO','VINCULADO') OR u.estado<>'inactivo' THEN RAISE EXCEPTION 'Restauración no confirmada.' USING ERRCODE='23514';END IF;
   UPDATE fortuna_private.bc_employee_archive_link SET estado='VINCULADO',actualizado_en=now() WHERE perfil_id=u.id;
  END IF;
  RETURN jsonb_build_object('ok',true,'perfil_id',u.id,'estado',(SELECT estado FROM public.perfiles WHERE id=u.id),'saldo',u.saldo);
 END $f$;
-REVOKE ALL ON FUNCTION public.cc_bc_employee_archive(uuid,uuid,uuid,text) FROM PUBLIC,anon,authenticated;
-GRANT EXECUTE ON FUNCTION public.cc_bc_employee_archive(uuid,uuid,uuid,text) TO service_role;
+REVOKE ALL ON FUNCTION public.cc_bc_employee_archive(uuid,uuid,uuid,text,uuid) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.cc_bc_employee_archive(uuid,uuid,uuid,text,uuid) TO service_role;
 
 -- Linked profiles must be archived/restored via BattleCruiser. Ordinary
 -- CuevaCoin profiles remain manageable locally. Preserve financial claims.
@@ -77,7 +83,7 @@ CREATE TRIGGER cc_bc533_archive_profile_guard BEFORE UPDATE OF estado ON public.
 
 CREATE FUNCTION public.cc_archived_actor_allowed() RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO public,pg_temp AS $f$
- SELECT NOT EXISTS(SELECT 1 FROM public.perfiles WHERE id=auth.uid() AND estado='archivado')
+ SELECT NOT EXISTS(SELECT 1 FROM public.perfiles WHERE id=auth.uid() AND estado IN ('archivado','inactivo'))
 $f$;
 REVOKE ALL ON FUNCTION public.cc_archived_actor_allowed() FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.cc_archived_actor_allowed() TO authenticated,service_role;
