@@ -33,6 +33,60 @@ async function getActiveDependent(profileId: string): Promise<any> {
   const rows = await ccRequest("/rest/v1/perfiles?select=id,nombre,usuario,es_dependiente,es_admin,estado&id=eq." + encodeURIComponent(profileId) + "&es_dependiente=eq.true&es_admin=eq.false&estado=eq.activo&limit=1");
   if (!Array.isArray(rows) || rows.length !== 1) throw new Error("La cuenta elegida no es una dependiente activa de CuevaCoin."); return rows[0];
 }
+// The exact CC profile comes only from an owner-authorized BattleCruiser
+// context, never from an arbitrary profile UUID supplied by the browser.
+async function archiveContext(token: string, bcId: string): Promise<any> {
+  return bcRequest("/rest/v1/rpc/bc7_employee_archive_context", token, { p_usuario_id: bcId });
+}
+async function ccArchive(bcId: string, ccId: string, action: string, archiveId: string | null = null): Promise<any> {
+  return ccRequest("/rest/v1/rpc/cc_bc_employee_archive", {
+    p_admin_id: await getCcAdminId(), p_perfil_id: ccId, p_bc_usuario_id: bcId,
+    p_accion: action, p_archivo_id: archiveId
+  });
+}
+async function coordinateArchive(token: string, bcId: string, reason: string | null, retryOnly = false): Promise<any> {
+  let ctx = await archiveContext(token, bcId);
+  if (!ctx.archivado) {
+    if (retryOnly) throw new Error("No hay archivado pendiente para esta cuenta.");
+    if (ctx.estado_sync === "RESTAURANDO") throw new Error("Completa primero la restauración pendiente.");
+    if (ctx.cc_perfil_id) await ccArchive(bcId, String(ctx.cc_perfil_id), "CONSULTAR");
+    await bcRequest("/rest/v1/rpc/archivar_usuario", token, { p_usuario_id: bcId, p_motivo: reason });
+    ctx = await archiveContext(token, bcId);
+  }
+  if (!ctx.archivado) throw new Error("BattleCruiser no confirmó el archivado.");
+  if (!ctx.cc_perfil_id) return { ok: true, archivado: true, vinculado: false };
+  if (!ctx.archivo_id || !["PENDIENTE","CONFIRMADO"].includes(ctx.estado_sync)) throw new Error("Falta el identificador del archivo coordinado.");
+  const ccId = String(ctx.cc_perfil_id), archiveId = String(ctx.archivo_id);
+  try {
+    const result = await ccArchive(bcId, ccId, "ARCHIVAR", archiveId);
+    if (result?.estado !== "archivado") throw new Error("CuevaCoin no confirmó el archivado.");
+    await bcRequest("/rest/v1/rpc/bc7_employee_archive_confirm", token, {p_usuario_id:bcId,p_cc_perfil_id:ccId,p_archivo_id:archiveId});
+    return {ok:true,archivado:true,vinculado:true};
+  } catch (error) {
+    throw new Error("BattleCruiser archivado; sincronización CuevaCoin pendiente. Reintenta desde Archivados. " + String((error as any)?.message || error));
+  }
+}
+async function coordinateRestore(token: string, bcId: string): Promise<any> {
+  const ctx=await archiveContext(token,bcId);
+  if (!ctx.cc_perfil_id) {
+    if (ctx.archivado) await bcRequest("/rest/v1/rpc/restaurar_usuario",token,{p_usuario_id:bcId});
+    return {ok:true,restaurado:true,vinculado:false};
+  }
+  if (ctx.estado_sync==="RESTAURADO" && !ctx.archivado) return {ok:true,restaurado:true,vinculado:true};
+  if (!ctx.archivo_id || !["CONFIRMADO","RESTAURANDO"].includes(ctx.estado_sync)) throw new Error("Completa primero el archivado coordinado.");
+  const ccId=String(ctx.cc_perfil_id),archiveId=String(ctx.archivo_id);
+  const params={p_usuario_id:bcId,p_cc_perfil_id:ccId,p_archivo_id:archiveId};
+  await bcRequest("/rest/v1/rpc/bc7_employee_restore_transition",token,{...params,p_accion:"INICIAR"});
+  try {
+    const result=await ccArchive(bcId,ccId,"RESTAURAR",archiveId);
+    if(result?.estado!=="inactivo")throw new Error("CuevaCoin no confirmó estado inactivo.");
+    await ccArchive(bcId,ccId,"FINALIZAR_RESTAURACION",archiveId);
+    await bcRequest("/rest/v1/rpc/bc7_employee_restore_transition",token,{...params,p_accion:"FINALIZAR"});
+    return {ok:true,restaurado:true,vinculado:true};
+  } catch(error) {
+    throw new Error("BattleCruiser restaurado como inactivo; sincronización pendiente. Reintenta sin activar. "+String((error as any)?.message||error));
+  }
+}
 type PayrollPayload = { usuarioId: string; tipo: "DEPOSITO" | "RETIRO"; cantidad: number; motivo: string; key: string; reference: string };
 async function callCcPayroll(payload: PayrollPayload): Promise<any> {
   const adminId = await getCcAdminId();
@@ -73,6 +127,21 @@ Deno.serve(async (req: Request) => {
   try {
     await verifyOwner(match[1]);
     switch (body.action) {
+      case "archive_employee": {
+        const id=String(body.bc_usuario_id||"");if(!id)return fail("Falta seleccionar el usuario.",400,origin);
+        return response(200,await coordinateArchive(match[1],id,typeof body.motivo==="string"?body.motivo.slice(0,500):null),origin);
+      }
+      case "restore_employee": {
+        const id=String(body.bc_usuario_id||"");if(!id)return fail("Falta seleccionar el usuario.",400,origin);
+        return response(200,await coordinateRestore(match[1],id),origin);
+      }
+      case "retry_employee_sync": {
+        const id=String(body.bc_usuario_id||"");if(!id)return fail("Falta seleccionar el usuario.",400,origin);
+        const ctx=await archiveContext(match[1],id);
+        if(ctx.estado_sync==="RESTAURANDO")return response(200,await coordinateRestore(match[1],id),origin);
+        if(ctx.archivado)return response(200,await coordinateArchive(match[1],id,null,true),origin);
+        return response(200,{ok:true,sin_pendientes:true},origin);
+      }
       case "list_dependents": {
         const rows = await ccRequest("/rest/v1/perfiles?select=id,nombre,usuario,es_dependiente,estado&es_dependiente=eq.true&es_admin=eq.false&estado=eq.activo&order=nombre.asc");
         return response(200, { ok: true, dependents: rows }, origin);
@@ -82,6 +151,9 @@ Deno.serve(async (req: Request) => {
         if (!bcId || !ccId) return fail("Selecciona ambas cuentas antes de guardar el vínculo.", 400, origin);
         await getActiveDependent(ccId);
         const saved = await bcRequest("/rest/v1/rpc/bc7_payroll_set_mapping", match[1], { p_bc_usuario_id: bcId, p_cc_perfil_id: ccId });
+        // Register the confirmed pair on CC. If this second operation fails,
+        // the exact mapping remains visible in BC and the owner can retry.
+        await ccArchive(bcId,ccId,"VINCULAR");
         return response(200, { ok: true, mapping: saved }, origin);
       }
       case "credit_salary": { const id = String(body.salary_id || ""); if (!id) return fail("Falta el identificador del salario.", 400, origin); return response(200, await creditSalary(match[1], id), origin); }
