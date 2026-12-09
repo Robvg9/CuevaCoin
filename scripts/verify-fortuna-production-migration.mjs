@@ -540,6 +540,13 @@ try {
   assert.equal(grants.rows[0].anon_rpc, false);
   console.log('PASS — authenticated API execution grants stay dormant without schema USAGE; anon and direct table access remain denied');
   console.log('PASS — complete production migration integration suite');
+  if(process.env.CC533_ARCHIVE_MIGRATION_SQL_FILE){
+    for(const file of [process.env.CC533_ARCHIVE_FIXTURE_SQL_FILE,process.env.CC533_ARCHIVE_MIGRATION_SQL_FILE,process.env.CC533_ARCHIVE_TEST_SQL_FILE]){
+      if(!file)throw Error('Missing CC533 SQL input');
+      await admin.query(await readFile(file,'utf8'));
+    }
+    console.log('PASS — CC533 archive state, balance protection, operation UUID and stale REST/RLS actor');
+  }
 } finally {
   for (const client of clients) { try { await client.end(); } catch {} }
   if (postgresStarted && postgres) {
