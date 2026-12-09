@@ -90,8 +90,11 @@ GRANT EXECUTE ON FUNCTION public.cc_archived_actor_allowed() TO authenticated,se
 CREATE FUNCTION public.cc_archive_request_guard() RETURNS void
 LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path TO public,pg_temp AS $f$
 BEGIN
- IF current_user='authenticated' AND NOT public.cc_archived_actor_allowed() THEN
-  RAISE EXCEPTION 'Cuenta archivada.' USING ERRCODE='42501'; END IF;
+ IF current_user='authenticated' THEN
+  IF NOT public.cc_archived_actor_allowed() THEN
+   RAISE EXCEPTION 'Cuenta inactiva o archivada.' USING ERRCODE='42501';
+  END IF;
+ END IF;
 END $f$;
 REVOKE ALL ON FUNCTION public.cc_archive_request_guard() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.cc_archive_request_guard() TO anon,authenticated,service_role;
