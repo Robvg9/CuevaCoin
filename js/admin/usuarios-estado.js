@@ -54,7 +54,7 @@ export async function eliminarUsuario(usuarioId) {
         .eq('id', usuarioId);
     if (errorUpdate) {
         console.error(errorUpdate);
-        toast(estaActivo ? 'No se pudo desactivar el usuario' : 'No se pudo activar el usuario', 3000);
+        toast(errorUpdate?.message || (estaActivo ? 'No se pudo desactivar el usuario' : 'No se pudo activar el usuario'), 4500);
         return;
     }
 
@@ -98,7 +98,7 @@ export async function archivarUsuario(usuarioId) {
     const { data: actualizado, error } = await client.from('perfiles')
         .update({ estado: 'archivado' }).eq('id', usuarioId).eq('es_admin', false).eq('es_dependiente', true)
         .neq('estado', 'archivado').select('id').maybeSingle();
-    if (error || !actualizado) { console.error(error); toast('No se pudo archivar el usuario', 3500); return; }
+    if (error || !actualizado) { console.error(error); toast(error?.message || 'No se pudo archivar el usuario', 4500); return; }
 
     const { error: auditError } = await client.from('auditoria').insert({
         usuario_id: admin.id, usuario_nombre: admin.nombre || admin.usuario,
@@ -130,7 +130,7 @@ export async function restaurarUsuario(usuarioId) {
     const { data: actualizado, error } = await client.from('perfiles')
         .update({ estado: 'inactivo' }).eq('id', usuarioId).eq('es_admin', false).eq('es_dependiente', true)
         .eq('estado', 'archivado').select('id').maybeSingle();
-    if (error || !actualizado) { console.error(error); toast('No se pudo restaurar el usuario', 3500); return; }
+    if (error || !actualizado) { console.error(error); toast(error?.message || 'No se pudo restaurar el usuario', 4500); return; }
 
     const { error: auditError } = await client.from('auditoria').insert({
         usuario_id: admin.id, usuario_nombre: admin.nombre || admin.usuario,
