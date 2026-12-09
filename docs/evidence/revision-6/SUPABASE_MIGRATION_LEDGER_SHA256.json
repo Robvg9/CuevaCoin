@@ -75,7 +75,8 @@
     "20261123203456_fortuna_link_existing_profiles.sql",
     "20261123211142_fortuna_profile_balance_initial_obligation.sql",
     "20261123221127_fortuna_dependent_classification.sql",
-    "20261123233558_fortuna_cuevacoin_history_migration.sql"
+    "20261123233558_fortuna_cuevacoin_history_migration.sql",
+    "20261209221500_bc533_employee_archive_bridge.sql"
   ],
   "recovered": [
     {
@@ -451,5 +452,13 @@
       "live_version": "20261123233558"
     }
   ],
-  "pending_forward_migrations": []
+  "pending_forward_migrations": [
+    {
+      "file": "20261209221500_bc533_employee_archive_bridge.sql",
+      "repository_blob_sha": "f75e8dc9acc4d9125b9d184910e0f255a3ab4502",
+      "applied_to_live": false,
+      "execution_status": "pending_review_not_applied",
+      "reason": "BC533 coordinated archive candidate; requires both projects' CI and deployment evidence"
+    }
+  ]
 }
