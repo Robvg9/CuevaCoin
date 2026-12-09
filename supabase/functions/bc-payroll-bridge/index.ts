@@ -149,6 +149,9 @@ Deno.serve(async (req: Request) => {
       case "save_mapping": {
         const bcId = String(body.bc_usuario_id || ""); const ccId = String(body.cc_perfil_id || "");
         if (!bcId || !ccId) return fail("Selecciona ambas cuentas antes de guardar el vínculo.", 400, origin);
+        const ctx=await archiveContext(match[1],bcId);
+        if(ctx.archivado||ctx.estado_sync==="RESTAURANDO")throw new Error("La cuenta no está disponible para vincular.");
+        if(ctx.cc_perfil_id&&ctx.cc_perfil_id!==ccId)throw new Error("El vínculo confirmado requiere una corrección coordinada con CuevaCoin; no puede sustituirse directamente.");
         await getActiveDependent(ccId);
         const saved = await bcRequest("/rest/v1/rpc/bc7_payroll_set_mapping", match[1], { p_bc_usuario_id: bcId, p_cc_perfil_id: ccId });
         // Register the confirmed pair on CC. If this second operation fails,
