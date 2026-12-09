@@ -6,6 +6,8 @@ on:
     paths:
       - "supabase/config.toml"
       - "supabase/functions/fortuna-dispatch/**"
+      - "supabase/functions/bc-payroll-bridge/**"
+      - "scripts/verify-bc533-bridge.mjs"
       - "supabase/migrations/**"
       - "supabase/tests/fortuna-local-e2e-grants.sql"
       - "scripts/e2e-fortuna-authenticated.mjs"
@@ -19,6 +21,8 @@ on:
     paths:
       - "supabase/config.toml"
       - "supabase/functions/fortuna-dispatch/**"
+      - "supabase/functions/bc-payroll-bridge/**"
+      - "scripts/verify-bc533-bridge.mjs"
       - "supabase/migrations/**"
       - "supabase/tests/fortuna-local-e2e-grants.sql"
       - "scripts/e2e-fortuna-authenticated.mjs"
@@ -58,6 +62,9 @@ jobs:
 
       - name: Verify dispatcher security and source contract
         run: node scripts/verify-fortuna-edge-dispatch.mjs
+
+      - name: Verify coordinated archive Edge handler (isolated failure and retry)
+        run: node scripts/verify-bc533-bridge.mjs
 
       - name: Start disposable local Supabase stack
         run: |

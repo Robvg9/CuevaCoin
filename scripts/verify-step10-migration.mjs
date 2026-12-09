@@ -118,7 +118,7 @@ const ledgerManifest = JSON.parse(readFileSync('docs/evidence/revision-6/SUPABAS
 const migrationFiles = readdirSync('supabase/migrations').filter(name => name.length > 18 && [...name.slice(0, 14)].every(ch => ch >= '0' && ch <= '9') && name[14] === '_' && name.endsWith('.sql')).sort();
 assert.equal(ledgerManifest.baseline_ledger_count, 65, 'Recovered LIVE baseline must remain 65 versions');
 assert.equal(ledgerManifest.recovered.length, 58, 'Exactly 58 historical sources must retain provenance hashes');
-assert.equal((ledgerManifest.forward_migrations || []).length, 8, 'Expected eight applied forward migrations including the FORTUNA history migration');
+assert.equal((ledgerManifest.forward_migrations || []).length, 9, 'Expected nine applied forward migrations including the verified payroll bridge');
 const fortunaForward = (ledgerManifest.forward_migrations || []).find(entry =>
   entry.file === '20261122173537_fortuna_v1_private_ledger_and_owner_api.sql',
 );
@@ -331,6 +331,25 @@ assert.match(recipientMigration, /CREATE OR REPLACE FUNCTION public\.resolver_de
 assert.match(recipientMigration, /This migration is already applied\. Never replay it/);
 assert.doesNotMatch(recipientMigration, /Review and explicit authorization are required before production execution/i);
 console.log('PASS — Nov 21 applied migration filename, hosted statement provenance, and no-replay invariant');
+const payrollBridge=(ledgerManifest.forward_migrations || []).find(f=>f.file==='20261126161000_battlecruiser_payroll_bridge.sql');
+assert.ok(payrollBridge);
+assert.equal(payrollBridge.live_version,'20261127042508');
+assert.equal(payrollBridge.applied_to_live,true);
+assert.equal(payrollBridge.execution_status,'applied_live_exact_sql_except_final_newline');
+const payrollSource=readFileSync('supabase/migrations/'+payrollBridge.file,'utf8').replace(/\r\n/g,'\n').replace(/\r/g,'\n').replace(/\n+$/,'');
+assert.equal(payrollSource.length,payrollBridge.hosted_statement_characters);
+assert.equal(createHash('md5').update(payrollSource,'utf8').digest('hex'),payrollBridge.hosted_statement_md5);
+console.log('PASS — payroll bridge LIVE source verified with only final newline difference');
+// A reviewed forward candidate must remain distinct from the verified LIVE ledger.
+for (const pending of ledgerManifest.pending_forward_migrations || []) {
+  assert.equal(pending.applied_to_live,false);
+  assert.equal(pending.execution_status,'pending_review_not_applied');
+  assert.ok(ledgerManifest.expected_files.includes(pending.file));
+  assert.ok(!(ledgerManifest.forward_migrations || []).some(f=>f.file===pending.file));
+  const source=readFileSync('supabase/migrations/'+pending.file,'utf8').replace(/^\uFEFF/,'').replace(/\r\n/g,'\n').replace(/\r/g,'\n');
+  const bytes=Buffer.from(source,'utf8');
+  assert.equal(createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex'),pending.repository_blob_sha,'Pending migration source drift: '+pending.file);
+}
 assert.deepEqual(
   migrationFiles,
   [...ledgerManifest.expected_files].sort(),

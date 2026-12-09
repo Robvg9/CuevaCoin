@@ -75,7 +75,9 @@
     "20261123203456_fortuna_link_existing_profiles.sql",
     "20261123211142_fortuna_profile_balance_initial_obligation.sql",
     "20261123221127_fortuna_dependent_classification.sql",
-    "20261123233558_fortuna_cuevacoin_history_migration.sql"
+    "20261123233558_fortuna_cuevacoin_history_migration.sql",
+    "20261126161000_battlecruiser_payroll_bridge.sql",
+    "20261209221500_bc533_employee_archive_bridge.sql"
   ],
   "recovered": [
     {
@@ -449,7 +451,29 @@
       "execution_status": "applied_live",
       "source": "Applied to Supabase LIVE after exact-SHA CI, reversible live-data validation and append-only ledger reconciliation.",
       "live_version": "20261123233558"
+    },
+    {
+      "file": "20261126161000_battlecruiser_payroll_bridge.sql",
+      "live_version": "20261127042508",
+      "live_name": "cuevacoin_battlecruiser_payroll_bridge",
+      "applied_to_live": true,
+      "execution_status": "applied_live_exact_sql_except_final_newline",
+      "repository_blob_sha": "0d934558de2ffe31e27d0ba4cc994d7e4f6fe1de",
+      "hosted_statement_characters": 7093,
+      "hosted_statement_md5": "684f691af1cdf60a988aeb1159c1efa4",
+      "source_characters": 7094,
+      "source_md5": "ba59d31440b6594393fd87cecc471779",
+      "verified_on": "2026-12-09",
+      "note": "Read-only registry comparison: statements[1] = rtrim(repository SQL, CR/LF); do not replay existing LIVE migration."
     }
   ],
-  "pending_forward_migrations": []
+  "pending_forward_migrations": [
+    {
+      "file": "20261209221500_bc533_employee_archive_bridge.sql",
+      "repository_blob_sha": "f75e8dc9acc4d9125b9d184910e0f255a3ab4502",
+      "applied_to_live": false,
+      "execution_status": "pending_review_not_applied",
+      "reason": "BC533 coordinated archive candidate; requires both projects' CI and deployment evidence"
+    }
+  ]
 }
