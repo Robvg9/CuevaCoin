@@ -44,8 +44,24 @@ async function ccArchive(bcId: string, ccId: string, action: string, archiveId: 
     p_accion: action, p_archivo_id: archiveId
   });
 }
+// Dedicated receipt key; never reuse or transmit a Supabase service-role key.
+function archiveReceiptKey(): Uint8Array {
+  const hex=requiredEnv("BC_ARCHIVE_RECEIPT_KEY");
+  if(!/^[0-9a-f]{64}$/.test(hex))throw new Error("Puente de confirmación no configurado.");
+  return Uint8Array.from(hex.match(/../g)!,part=>parseInt(part,16));
+}
+async function confirmCcResult(token:string,bcId:string,ccId:string,archiveId:string,action:"ARCHIVAR"|"FINALIZAR_RESTAURACION",result:any):Promise<any>{
+  const expected=action==="ARCHIVAR"?"archivado":"inactivo";
+  if(result?.ok!==true||String(result?.perfil_id||"").toLowerCase()!==ccId.toLowerCase()||result?.estado!==expected)throw new Error("CuevaCoin no confirmó el vínculo y estado esperados.");
+  const key=await crypto.subtle.importKey("raw",archiveReceiptKey(),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+  const message=["bc-cc-archive-v1",action,bcId.toLowerCase(),ccId.toLowerCase(),archiveId.toLowerCase()].join("|");
+  const signature=await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(message));
+  const proof=Array.from(new Uint8Array(signature),b=>b.toString(16).padStart(2,"0")).join("");
+  return bcRequest("/rest/v1/rpc/bc_block_f_archive_receipt",token,{p_usuario_id:bcId,p_cc_perfil_id:ccId,p_archivo_id:archiveId,p_accion:action,p_receipt:proof});
+}
 async function coordinateArchive(token: string, bcId: string, reason: string | null, retryOnly = false): Promise<any> {
   let ctx = await archiveContext(token, bcId);
+  if(ctx.cc_perfil_id)archiveReceiptKey();
   if (!ctx.archivado) {
     if (retryOnly) throw new Error("No hay archivado pendiente para esta cuenta.");
     if (ctx.estado_sync === "RESTAURANDO") throw new Error("Completa primero la restauración pendiente.");
@@ -59,8 +75,7 @@ async function coordinateArchive(token: string, bcId: string, reason: string | n
   const ccId = String(ctx.cc_perfil_id), archiveId = String(ctx.archivo_id);
   try {
     const result = await ccArchive(bcId, ccId, "ARCHIVAR", archiveId);
-    if (result?.estado !== "archivado") throw new Error("CuevaCoin no confirmó el archivado.");
-    await bcRequest("/rest/v1/rpc/bc7_employee_archive_confirm", token, {p_usuario_id:bcId,p_cc_perfil_id:ccId,p_archivo_id:archiveId});
+    await confirmCcResult(token,bcId,ccId,archiveId,"ARCHIVAR",result);
     return {ok:true,archivado:true,vinculado:true};
   } catch (error) {
     throw new Error("BattleCruiser archivado; sincronización CuevaCoin pendiente. Reintenta desde Archivados. " + String((error as any)?.message || error));
@@ -73,6 +88,7 @@ async function coordinateRestore(token: string, bcId: string): Promise<any> {
     return {ok:true,restaurado:true,vinculado:false};
   }
   if (ctx.estado_sync==="RESTAURADO" && !ctx.archivado) return {ok:true,restaurado:true,vinculado:true};
+  archiveReceiptKey();
   if (!ctx.archivo_id || !["CONFIRMADO","RESTAURANDO"].includes(ctx.estado_sync)) throw new Error("Completa primero el archivado coordinado.");
   const ccId=String(ctx.cc_perfil_id),archiveId=String(ctx.archivo_id);
   const params={p_usuario_id:bcId,p_cc_perfil_id:ccId,p_archivo_id:archiveId};
@@ -80,8 +96,8 @@ async function coordinateRestore(token: string, bcId: string): Promise<any> {
   try {
     const result=await ccArchive(bcId,ccId,"RESTAURAR",archiveId);
     if(result?.estado!=="inactivo")throw new Error("CuevaCoin no confirmó estado inactivo.");
-    await ccArchive(bcId,ccId,"FINALIZAR_RESTAURACION",archiveId);
-    await bcRequest("/rest/v1/rpc/bc7_employee_restore_transition",token,{...params,p_accion:"FINALIZAR"});
+    const finalized=await ccArchive(bcId,ccId,"FINALIZAR_RESTAURACION",archiveId);
+    await confirmCcResult(token,bcId,ccId,archiveId,"FINALIZAR_RESTAURACION",finalized);
     return {ok:true,restaurado:true,vinculado:true};
   } catch(error) {
     throw new Error("BattleCruiser restaurado como inactivo; sincronización pendiente. Reintenta sin activar. "+String((error as any)?.message||error));
