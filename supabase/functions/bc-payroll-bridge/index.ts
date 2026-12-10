@@ -50,14 +50,19 @@ function archiveReceiptKey(): Uint8Array {
   if(!/^[0-9a-f]{64}$/.test(hex))throw new Error("Puente de confirmación no configurado.");
   return Uint8Array.from(hex.match(/../g)!,part=>parseInt(part,16));
 }
-async function confirmCcResult(token:string,bcId:string,ccId:string,archiveId:string,action:"ARCHIVAR"|"FINALIZAR_RESTAURACION",result:any):Promise<any>{
+async function confirmCcResult(token:string,bcId:string,ccId:string,archiveId:string,action:"ARCHIVAR"|"FINALIZAR_RESTAURACION"|"LIBERAR_RESTAURACION",result:any):Promise<any>{
   const expected=action==="ARCHIVAR"?"archivado":"inactivo";
-  if(result?.ok!==true||String(result?.perfil_id||"").toLowerCase()!==ccId.toLowerCase()||result?.estado!==expected)throw new Error("CuevaCoin no confirmó el vínculo y estado esperados.");
+  if(result?.ok!==true||String(result?.perfil_id||"").toLowerCase()!==ccId.toLowerCase())throw new Error("CuevaCoin no confirmó el vínculo esperado.");
+  if(action==="LIBERAR_RESTAURACION"){
+    if(result.bc_restore_confirmed!==true||String(result.archivo_id||"").toLowerCase()!==archiveId.toLowerCase()||!["inactivo","activo"].includes(result.estado))throw new Error("CuevaCoin no confirmó la liberación exacta.");
+  }else if(result.estado!==expected)throw new Error("CuevaCoin no confirmó el estado esperado.");
   const key=await crypto.subtle.importKey("raw",archiveReceiptKey(),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
   const message=["bc-cc-archive-v1",action,bcId.toLowerCase(),ccId.toLowerCase(),archiveId.toLowerCase()].join("|");
   const signature=await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(message));
   const proof=Array.from(new Uint8Array(signature),b=>b.toString(16).padStart(2,"0")).join("");
-  return bcRequest("/rest/v1/rpc/bc_block_f_archive_receipt",token,{p_usuario_id:bcId,p_cc_perfil_id:ccId,p_archivo_id:archiveId,p_accion:action,p_receipt:proof});
+  const confirmed=await bcRequest("/rest/v1/rpc/bc_block_f_archive_receipt",token,{p_usuario_id:bcId,p_cc_perfil_id:ccId,p_archivo_id:archiveId,p_accion:action,p_receipt:proof});
+  if(confirmed?.ok!==true)throw new Error("BattleCruiser no confirmó la recepción.");
+  return confirmed;
 }
 async function coordinateArchive(token: string, bcId: string, reason: string | null, retryOnly = false): Promise<any> {
   let ctx = await archiveContext(token, bcId);
@@ -81,14 +86,24 @@ async function coordinateArchive(token: string, bcId: string, reason: string | n
     throw new Error("BattleCruiser archivado; sincronización CuevaCoin pendiente. Reintenta desde Archivados. " + String((error as any)?.message || error));
   }
 }
+async function releaseRestore(token:string,bcId:string,ccId:string,archiveId:string):Promise<void>{
+  // Called only after BC accepted its restore receipt or returned RESTAURADO
+  // in its owner-authorized exact context. Service-only CC acknowledgement.
+  const acknowledged=await ccRequest("/rest/v1/rpc/cc_block_f_confirm_bc_restore",{p_perfil_id:ccId,p_bc_usuario_id:bcId,p_archivo_id:archiveId});
+  await confirmCcResult(token,bcId,ccId,archiveId,"LIBERAR_RESTAURACION",acknowledged);
+}
 async function coordinateRestore(token: string, bcId: string): Promise<any> {
   const ctx=await archiveContext(token,bcId);
   if (!ctx.cc_perfil_id) {
     if (ctx.archivado) await bcRequest("/rest/v1/rpc/restaurar_usuario",token,{p_usuario_id:bcId});
     return {ok:true,restaurado:true,vinculado:false};
   }
-  if (ctx.estado_sync==="RESTAURADO" && !ctx.archivado) return {ok:true,restaurado:true,vinculado:true};
   archiveReceiptKey();
+  if (ctx.estado_sync==="RESTAURADO" && !ctx.archivado) {
+    if(!ctx.archivo_id)throw new Error("Falta la operación de restauración.");
+    await releaseRestore(token,bcId,String(ctx.cc_perfil_id),String(ctx.archivo_id));
+    return {ok:true,restaurado:true,vinculado:true};
+  }
   if (!ctx.archivo_id || !["CONFIRMADO","RESTAURANDO"].includes(ctx.estado_sync)) throw new Error("Completa primero el archivado coordinado.");
   const ccId=String(ctx.cc_perfil_id),archiveId=String(ctx.archivo_id);
   const params={p_usuario_id:bcId,p_cc_perfil_id:ccId,p_archivo_id:archiveId};
@@ -98,6 +113,7 @@ async function coordinateRestore(token: string, bcId: string): Promise<any> {
     if(result?.estado!=="inactivo")throw new Error("CuevaCoin no confirmó estado inactivo.");
     const finalized=await ccArchive(bcId,ccId,"FINALIZAR_RESTAURACION",archiveId);
     await confirmCcResult(token,bcId,ccId,archiveId,"FINALIZAR_RESTAURACION",finalized);
+    await releaseRestore(token,bcId,ccId,archiveId);
     return {ok:true,restaurado:true,vinculado:true};
   } catch(error) {
     throw new Error("BattleCruiser restaurado como inactivo; sincronización pendiente. Reintenta sin activar. "+String((error as any)?.message||error));
@@ -154,7 +170,7 @@ Deno.serve(async (req: Request) => {
       case "retry_employee_sync": {
         const id=String(body.bc_usuario_id||"");if(!id)return fail("Falta seleccionar el usuario.",400,origin);
         const ctx=await archiveContext(match[1],id);
-        if(ctx.estado_sync==="RESTAURANDO")return response(200,await coordinateRestore(match[1],id),origin);
+        if(ctx.estado_sync==="RESTAURANDO"||(ctx.estado_sync==="RESTAURADO"&&ctx.cc_perfil_id&&ctx.archivo_id))return response(200,await coordinateRestore(match[1],id),origin);
         if(ctx.archivado)return response(200,await coordinateArchive(match[1],id,null,true),origin);
         return response(200,{ok:true,sin_pendientes:true},origin);
       }
