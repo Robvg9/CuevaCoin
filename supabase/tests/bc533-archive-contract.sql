@@ -1,7 +1,7 @@
 BEGIN;
 DO $test$
 DECLARE adm uuid:=gen_random_uuid();worker uuid:=gen_random_uuid();other uuid:=gen_random_uuid();
- bc uuid:=gen_random_uuid(); job uuid:=gen_random_uuid(); job2 uuid:=gen_random_uuid(); job3 uuid:=gen_random_uuid(); denied boolean; r jsonb;
+ bc uuid:=gen_random_uuid(); job uuid:=gen_random_uuid(); job2 uuid:=gen_random_uuid(); job3 uuid:=gen_random_uuid(); old_session uuid:=gen_random_uuid(); fresh_session uuid:=gen_random_uuid(); denied boolean; r jsonb;
 BEGIN
  INSERT INTO public.perfiles(id,es_admin,es_dependiente,estado,saldo,nombre,usuario) VALUES
  (adm,true,false,'activo',0,'QA owner','qaowner'),
@@ -54,6 +54,27 @@ BEGIN
  IF (SELECT count(*) FROM fortuna_private.bc_employee_archive_operation_ids WHERE perfil_id=worker)<>3 THEN RAISE EXCEPTION 'F-01 durable history missing';END IF;
  IF has_table_privilege('authenticated','fortuna_private.bc_employee_archive_operation_ids','INSERT') OR has_table_privilege('anon','fortuna_private.bc_employee_archive_operation_ids','SELECT') THEN RAISE EXCEPTION 'F-01 private fence exposed';END IF;
  RAISE NOTICE 'F01_MULTICYCLE_REPLAY_PASS';
+ -- CC completed its local restore but BC's acknowledgement may be lost.
+ denied:=false;BEGIN UPDATE public.perfiles SET estado='activo' WHERE id=worker;EXCEPTION WHEN check_violation THEN denied:=true;END;
+ IF NOT denied THEN RAISE EXCEPTION 'F-03 CC activated before BC acknowledged restore';END IF;
+ denied:=false;BEGIN PERFORM public.cc_block_f_confirm_bc_restore(worker,bc,job);EXCEPTION WHEN check_violation THEN denied:=true;END;
+ IF NOT denied THEN RAISE EXCEPTION 'F-03 stale BC restore acknowledgement accepted';END IF;
+ IF has_function_privilege('authenticated','public.cc_block_f_confirm_bc_restore(uuid,uuid,uuid)','execute') THEN RAISE EXCEPTION 'F-03 ack exposed';END IF;
+ PERFORM public.cc_block_f_confirm_bc_restore(worker,bc,job3);
+ PERFORM public.cc_block_f_confirm_bc_restore(worker,bc,job3);
+ INSERT INTO auth.sessions(id,user_id,created_at) VALUES(old_session,worker,clock_timestamp()-interval '1 day');
+ UPDATE public.perfiles SET estado='activo' WHERE id=worker;
+ INSERT INTO auth.sessions(id,user_id,created_at) VALUES(fresh_session,worker,clock_timestamp()+interval '1 second');
+ PERFORM set_config('request.jwt.claim.sub',worker::text,true);
+ PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',worker,'session_id',old_session)::text,true);
+ IF public.cc_archived_actor_allowed() THEN RAISE EXCEPTION 'F-03 old session revived';END IF;
+ PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',worker,'session_id',fresh_session)::text,true);
+ IF NOT public.cc_archived_actor_allowed() THEN RAISE EXCEPTION 'F-03 fresh session denied';END IF;
+ DELETE FROM auth.sessions WHERE id=fresh_session;
+ IF public.cc_archived_actor_allowed() THEN RAISE EXCEPTION 'F-03 revoked session accepted';END IF;
+ PERFORM set_config('request.jwt.claim.sub','',true);
+ UPDATE public.perfiles SET estado='inactivo' WHERE id=worker;
+ RAISE NOTICE 'F03_CC_RESTORE_SESSION_FENCE_PASS';
  IF (SELECT estado FROM public.perfiles WHERE id=worker)<>'inactivo' OR (SELECT saldo FROM public.perfiles WHERE id=worker)<>0 THEN RAISE EXCEPTION 'Restoration changed balance or reactivated account';END IF;
  PERFORM set_config('request.jwt.claim.sub',worker::text,true);
  PERFORM set_config('request.jwt.claim.role','authenticated',true);

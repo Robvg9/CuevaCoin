@@ -78,7 +78,8 @@
     "20261123233558_fortuna_cuevacoin_history_migration.sql",
     "20261126161000_battlecruiser_payroll_bridge.sql",
     "20261209221500_bc533_employee_archive_bridge.sql",
-    "20261210103500_block_f_archive_replay_fence.sql"
+    "20261210103500_block_f_archive_replay_fence.sql",
+    "20261210105500_block_f_archive_restore_session_fence.sql"
   ],
   "recovered": [
     {
@@ -482,6 +483,13 @@
       "applied_to_live": false,
       "execution_status": "pending_review_not_applied",
       "reason": "F-01 durable archive replay fence; isolated native PostgreSQL and exact LIVE history reconciliation required"
+    },
+    {
+      "file": "20261210105500_block_f_archive_restore_session_fence.sql",
+      "repository_blob_sha": "0e42c0735090d1c2ca9468ba047092fabe31359d",
+      "applied_to_live": false,
+      "execution_status": "pending_review_not_applied",
+      "reason": "F-03 exact BC restore acknowledgement and session fence; requires companion bridge and isolated validation"
     }
   ]
 }
