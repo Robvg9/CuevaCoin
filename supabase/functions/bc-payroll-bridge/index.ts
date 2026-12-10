@@ -120,30 +120,73 @@ async function coordinateRestore(token: string, bcId: string): Promise<any> {
   }
 }
 type PayrollPayload = { usuarioId: string; tipo: "DEPOSITO" | "RETIRO"; cantidad: number; motivo: string; key: string; reference: string };
-async function callCcPayroll(payload: PayrollPayload): Promise<any> {
+function payrollReceiptKey(): Uint8Array {
+  const hex=requiredEnv("BC_PAYROLL_RECEIPT_KEY");
+  if(!/^[0-9a-f]{64}$/.test(hex))throw new Error("Confirmación segura de nómina no configurada.");
+  return Uint8Array.from(hex.match(/../g)!,part=>parseInt(part,16));
+}
+function uuid(value:unknown):string {
+  const id=String(value||"");
+  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id))throw new Error("CuevaCoin devolvió un identificador inválido.");
+  return id.toLowerCase();
+}
+function amountCents(value:unknown):number {
+  const n=Number(value),cents=Math.round(n*100);
+  if(!Number.isFinite(n)||!Number.isSafeInteger(cents)||n<=0||Math.abs(n-cents/100)>1e-7)throw new Error("CuevaCoin devolvió un importe inválido.");
+  return cents;
+}
+async function callCcPayroll(payload: PayrollPayload): Promise<{result:any;adminId:string}> {
   const adminId = await getCcAdminId();
-  return ccRequest("/rest/v1/rpc/admin_operar_nomina_integrado", { p_admin_id: adminId, p_usuario_id: payload.usuarioId, p_tipo: payload.tipo, p_cantidad: payload.cantidad, p_motivo: payload.motivo, p_idempotency_key: payload.key, p_referencia_externa: payload.reference });
+  const result=await ccRequest("/rest/v1/rpc/admin_operar_nomina_integrado", { p_admin_id: adminId, p_usuario_id: payload.usuarioId, p_tipo: payload.tipo, p_cantidad: payload.cantidad, p_motivo: payload.motivo, p_idempotency_key: payload.key, p_referencia_externa: payload.reference });
+  return {result,adminId};
+}
+async function signPayrollReceipt(ownerId:string,operationId:string,payload:PayrollPayload,adminId:string,result:any):Promise<string> {
+  const ccId=uuid(payload.usuarioId),opId=uuid(operationId),owner=uuid(ownerId),key=uuid(payload.key);
+  const tx=uuid(result?.transaccion_id),cents=amountCents(payload.cantidad);
+  if(result?.ok!==true||uuid(result.usuario_id)!==ccId||result.tipo!==payload.tipo
+     ||amountCents(result.cantidad)!==cents||String(result.referencia_externa)!==payload.reference){
+    throw new Error("CuevaCoin no confirmó la operación salarial esperada.");
+  }
+  const rows=await ccRequest("/rest/v1/admin_operaciones_nomina_idempotencia?select=idempotency_key,admin_id,usuario_id,tipo,cantidad,referencia_externa,transaccion_id,completada&idempotency_key=eq."+encodeURIComponent(key)+"&limit=2");
+  if(!Array.isArray(rows)||rows.length!==1)throw new Error("Falta el registro durable de la operación salarial en CuevaCoin.");
+  const row=rows[0];
+  if(uuid(row.idempotency_key)!==key||uuid(row.admin_id)!==uuid(adminId)||uuid(row.usuario_id)!==ccId
+     ||row.tipo!==payload.tipo||amountCents(row.cantidad)!==cents
+     ||String(row.referencia_externa)!==payload.reference||uuid(row.transaccion_id)!==tx||row.completada!==true){
+    throw new Error("El registro durable de CuevaCoin no coincide con la solicitud salarial.");
+  }
+  const action=payload.tipo==="DEPOSITO"?"CREDIT":"WITHDRAWAL";
+  const message=["bc-cc-payroll-v1",action,opId,owner,ccId,payload.tipo,String(cents),key,String(payload.reference),tx].join("|");
+  const hmacKey=await crypto.subtle.importKey("raw",payrollReceiptKey(),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+  const signature=await crypto.subtle.sign("HMAC",hmacKey,new TextEncoder().encode(message));
+  return Array.from(new Uint8Array(signature),b=>b.toString(16).padStart(2,"0")).join("");
 }
 async function setBcRetry(token: string, kind: "credit" | "withdrawal", id: string, message: string): Promise<void> {
   const name = kind === "credit" ? "bc7_payroll_retry_credit" : "bc7_payroll_retry_withdrawal";
   const args = kind === "credit" ? { p_salary_id: id, p_error: message.slice(0, 500) } : { p_gasto_id: id, p_error: message.slice(0, 500) };
   try { await bcRequest("/rest/v1/rpc/" + name, token, args); } catch (_) { /* operation remains reconcilable with its original idempotency key */ }
 }
-async function creditSalary(token: string, salaryId: string): Promise<any> {
+async function creditSalary(token: string, salaryId: string, ownerId:string): Promise<any> {
   const prepared = await bcRequest("/rest/v1/rpc/bc7_payroll_begin_credit", token, { p_salary_id: salaryId });
   if (prepared?.ya_pagado) return { ok: true, ya_pagado: true, id: salaryId, transaccion_id: prepared.transaccion_id };
   try {
-    const result = await callCcPayroll({ usuarioId: String(prepared.cc_perfil_id), tipo: "DEPOSITO", cantidad: Number(prepared.monto), motivo: String(prepared.motivo), key: String(prepared.idempotency_key), reference: String(prepared.referencia_externa) });
-    const finalized = await bcRequest("/rest/v1/rpc/bc7_payroll_finish_credit", token, { p_salary_id: salaryId, p_cc_transaccion_id: result.transaccion_id });
+    payrollReceiptKey(); // Fail closed before CuevaCoin changes a balance.
+    const payload:PayrollPayload={ usuarioId: String(prepared.cc_perfil_id), tipo: "DEPOSITO", cantidad: Number(prepared.monto), motivo: String(prepared.motivo), key: String(prepared.idempotency_key), reference: String(prepared.referencia_externa) };
+    const {result,adminId}=await callCcPayroll(payload);
+    const receipt=await signPayrollReceipt(ownerId,salaryId,payload,adminId,result);
+    const finalized = await bcRequest("/rest/v1/rpc/bc7_payroll_finish_credit", token, { p_salary_id: salaryId, p_cc_transaccion_id: result.transaccion_id,p_receipt:receipt });
     return { ok: true, ...result, battlecruiser: finalized };
   } catch (error) { await setBcRetry(token, "credit", salaryId, String((error as any)?.message || error)); throw error; }
 }
-async function withdrawSalary(token: string, expenseId: string): Promise<any> {
+async function withdrawSalary(token: string, expenseId: string, ownerId:string): Promise<any> {
   const prepared = await bcRequest("/rest/v1/rpc/bc7_payroll_begin_withdrawal", token, { p_gasto_id: expenseId });
   if (prepared?.ya_aplicado) return { ok: true, ya_aplicado: true, id: expenseId, transaccion_id: prepared.transaccion_id };
   try {
-    const result = await callCcPayroll({ usuarioId: String(prepared.cc_perfil_id), tipo: "RETIRO", cantidad: Number(prepared.monto), motivo: String(prepared.motivo), key: String(prepared.idempotency_key), reference: String(prepared.referencia_externa) });
-    const finalized = await bcRequest("/rest/v1/rpc/bc7_payroll_finish_withdrawal", token, { p_gasto_id: expenseId, p_cc_transaccion_id: result.transaccion_id });
+    payrollReceiptKey(); // Fail closed before CuevaCoin changes a balance.
+    const payload:PayrollPayload={ usuarioId: String(prepared.cc_perfil_id), tipo: "RETIRO", cantidad: Number(prepared.monto), motivo: String(prepared.motivo), key: String(prepared.idempotency_key), reference: String(prepared.referencia_externa) };
+    const {result,adminId}=await callCcPayroll(payload);
+    const receipt=await signPayrollReceipt(ownerId,expenseId,payload,adminId,result);
+    const finalized = await bcRequest("/rest/v1/rpc/bc7_payroll_finish_withdrawal", token, { p_gasto_id: expenseId, p_cc_transaccion_id: result.transaccion_id,p_receipt:receipt });
     return { ok: true, ...result, battlecruiser: finalized };
   } catch (error) { await setBcRetry(token, "withdrawal", expenseId, String((error as any)?.message || error)); throw error; }
 }
@@ -157,7 +200,7 @@ Deno.serve(async (req: Request) => {
   let body: any; try { body = await req.json(); } catch (_) { return fail("Solicitud JSON inválida.", 400, origin); }
   if (!body || typeof body.action !== "string") return fail("Acción inválida.", 400, origin);
   try {
-    await verifyOwner(match[1]);
+    const owner=await verifyOwner(match[1]);
     switch (body.action) {
       case "archive_employee": {
         const id=String(body.bc_usuario_id||"");if(!id)return fail("Falta seleccionar el usuario.",400,origin);
@@ -191,8 +234,8 @@ Deno.serve(async (req: Request) => {
         await ccArchive(bcId,ccId,"VINCULAR");
         return response(200, { ok: true, mapping: saved }, origin);
       }
-      case "credit_salary": { const id = String(body.salary_id || ""); if (!id) return fail("Falta el identificador del salario.", 400, origin); return response(200, await creditSalary(match[1], id), origin); }
-      case "withdraw_salary": { const id = String(body.expense_id || ""); if (!id) return fail("Falta el identificador del gasto salarial.", 400, origin); return response(200, await withdrawSalary(match[1], id), origin); }
+      case "credit_salary": { const id = String(body.salary_id || ""); if (!id) return fail("Falta el identificador del salario.", 400, origin); return response(200, await creditSalary(match[1], id,owner.id), origin); }
+      case "withdraw_salary": { const id = String(body.expense_id || ""); if (!id) return fail("Falta el identificador del gasto salarial.", 400, origin); return response(200, await withdrawSalary(match[1], id,owner.id), origin); }
       case "set_mode": {
         if (!["MANUAL", "AUTOMATICO"].includes(body.mode)) return fail("Modo inválido.", 400, origin);
         const saved = await bcRequest("/rest/v1/rpc/bc7_payroll_set_mode", match[1], { p_modo: body.mode });
@@ -204,7 +247,7 @@ Deno.serve(async (req: Request) => {
         const salaries = await bcRequest("/rest/v1/rpc/bc7_payroll_list_salaries", match[1], {});
         const ready = (Array.isArray(salaries) ? salaries : []).filter((x: any) => x.estado === "LISTO_PARA_PAGO" && x.cc_vinculado);
         const results: any[] = [];
-        for (const salary of ready) { try { results.push(await creditSalary(match[1], String(salary.id))); } catch (error) { results.push({ ok: false, id: salary.id, error: String((error as any)?.message || error) }); } }
+        for (const salary of ready) { try { results.push(await creditSalary(match[1], String(salary.id),owner.id)); } catch (error) { results.push({ ok: false, id: salary.id, error: String((error as any)?.message || error) }); } }
         return response(200, { ok: results.every((x: any) => x.ok), processed: results.length, results }, origin);
       }
       default: return fail("Acción no reconocida.", 400, origin);
