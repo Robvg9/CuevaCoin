@@ -63,6 +63,7 @@ jobs:
           FORTUNA_TEST_HOME: ${{ runner.temp }}\fortuna-native-pg-${{ github.run_id }}
           FORTUNA_MIGRATION_SQL_FILE: ${{ github.workspace }}\supabase\migrations\20261122173537_fortuna_v1_private_ledger_and_owner_api.sql
           CC533_ARCHIVE_MIGRATION_SQL_FILE: ${{ github.workspace }}\supabase\migrations\20261209221500_bc533_employee_archive_bridge.sql
+          CC_BLOCK_F_REPLAY_MIGRATION_SQL_FILE: ${{ github.workspace }}\supabase\migrations\20261210103500_block_f_archive_replay_fence.sql
           CC533_ARCHIVE_FIXTURE_SQL_FILE: ${{ github.workspace }}\supabase\tests\bc533-archive-fixture.sql
           CC533_ARCHIVE_TEST_SQL_FILE: ${{ github.workspace }}\supabase\tests\bc533-archive-contract.sql
           FORTUNA_FK_INDEX_MIGRATION_SQL_FILE: ${{ github.workspace }}\supabase\migrations\20261122210505_fortuna_private_fk_covering_indexes.sql

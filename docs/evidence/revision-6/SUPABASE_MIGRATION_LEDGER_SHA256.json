@@ -77,7 +77,8 @@
     "20261123221127_fortuna_dependent_classification.sql",
     "20261123233558_fortuna_cuevacoin_history_migration.sql",
     "20261126161000_battlecruiser_payroll_bridge.sql",
-    "20261209221500_bc533_employee_archive_bridge.sql"
+    "20261209221500_bc533_employee_archive_bridge.sql",
+    "20261210103500_block_f_archive_replay_fence.sql"
   ],
   "recovered": [
     {
@@ -474,6 +475,13 @@
       "applied_to_live": false,
       "execution_status": "pending_review_not_applied",
       "reason": "BC533 coordinated archive candidate; requires both projects' CI and deployment evidence"
+    },
+    {
+      "file": "20261210103500_block_f_archive_replay_fence.sql",
+      "repository_blob_sha": "216f5b5f0f8a7d8b4a0e07c77cc886e73e9c4ced",
+      "applied_to_live": false,
+      "execution_status": "pending_review_not_applied",
+      "reason": "F-01 durable archive replay fence; isolated native PostgreSQL and exact LIVE history reconciliation required"
     }
   ]
 }

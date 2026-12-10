@@ -1,7 +1,7 @@
 BEGIN;
 DO $test$
 DECLARE adm uuid:=gen_random_uuid();worker uuid:=gen_random_uuid();other uuid:=gen_random_uuid();
- bc uuid:=gen_random_uuid(); job uuid:=gen_random_uuid(); denied boolean; r jsonb;
+ bc uuid:=gen_random_uuid(); job uuid:=gen_random_uuid(); job2 uuid:=gen_random_uuid(); job3 uuid:=gen_random_uuid(); denied boolean; r jsonb;
 BEGIN
  INSERT INTO public.perfiles(id,es_admin,es_dependiente,estado,saldo,nombre,usuario) VALUES
  (adm,true,false,'activo',0,'QA owner','qaowner'),
@@ -40,6 +40,20 @@ BEGIN
  PERFORM public.cc_bc_employee_archive(adm,worker,bc,'FINALIZAR_RESTAURACION',job);
  denied:=false;BEGIN PERFORM public.cc_bc_employee_archive(adm,worker,bc,'ARCHIVAR',job);EXCEPTION WHEN check_violation THEN denied:=true;END;
  IF NOT denied THEN RAISE EXCEPTION 'Stale archive replay succeeded';END IF;
+ -- A -> restore -> B -> restore -> delayed A; current retry remains idempotent.
+ PERFORM public.cc_bc_employee_archive(adm,worker,bc,'ARCHIVAR',job2);
+ PERFORM public.cc_bc_employee_archive(adm,worker,bc,'ARCHIVAR',job2);
+ PERFORM public.cc_bc_employee_archive(adm,worker,bc,'RESTAURAR',job2);
+ PERFORM public.cc_bc_employee_archive(adm,worker,bc,'FINALIZAR_RESTAURACION',job2);
+ denied:=false;BEGIN PERFORM public.cc_bc_employee_archive(adm,worker,bc,'ARCHIVAR',job);EXCEPTION WHEN check_violation THEN denied:=true;END;
+ IF NOT denied THEN RAISE EXCEPTION 'F-01 delayed archive from first cycle accepted';END IF;
+ IF (SELECT archivo_id FROM fortuna_private.bc_employee_archive_link WHERE perfil_id=worker) IS DISTINCT FROM job2 THEN RAISE EXCEPTION 'F-01 replay changed current operation';END IF;
+ PERFORM public.cc_bc_employee_archive(adm,worker,bc,'ARCHIVAR',job3);
+ PERFORM public.cc_bc_employee_archive(adm,worker,bc,'RESTAURAR',job3);
+ PERFORM public.cc_bc_employee_archive(adm,worker,bc,'FINALIZAR_RESTAURACION',job3);
+ IF (SELECT count(*) FROM fortuna_private.bc_employee_archive_operation_ids WHERE perfil_id=worker)<>3 THEN RAISE EXCEPTION 'F-01 durable history missing';END IF;
+ IF has_table_privilege('authenticated','fortuna_private.bc_employee_archive_operation_ids','INSERT') OR has_table_privilege('anon','fortuna_private.bc_employee_archive_operation_ids','SELECT') THEN RAISE EXCEPTION 'F-01 private fence exposed';END IF;
+ RAISE NOTICE 'F01_MULTICYCLE_REPLAY_PASS';
  IF (SELECT estado FROM public.perfiles WHERE id=worker)<>'inactivo' OR (SELECT saldo FROM public.perfiles WHERE id=worker)<>0 THEN RAISE EXCEPTION 'Restoration changed balance or reactivated account';END IF;
  PERFORM set_config('request.jwt.claim.sub',worker::text,true);
  PERFORM set_config('request.jwt.claim.role','authenticated',true);
