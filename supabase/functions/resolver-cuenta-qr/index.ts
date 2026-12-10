@@ -43,6 +43,8 @@ Deno.serve(async (req) => {
     if (userError || !user) {
       return jsonResponse({ error: 'No autenticado' }, 401)
     }
+    const {data:sessionAllowed,error:sessionError}=await supabaseAuth.rpc('cc_archived_actor_allowed')
+    if(sessionError||sessionAllowed!==true)return jsonResponse({error:'Sesión revocada o cuenta inactiva'},403)
 
     const { numeroCuenta } = await req.json()
     if (!numeroCuenta || typeof numeroCuenta !== 'string' || !numeroCuenta.trim()) {
