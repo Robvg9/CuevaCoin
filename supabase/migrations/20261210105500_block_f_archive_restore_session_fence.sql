@@ -36,7 +36,7 @@ BEGIN
   IF u.estado<>'inactivo' THEN RAISE EXCEPTION 'Perfil no restaurado como inactivo.' USING ERRCODE='23514';END IF;
   UPDATE fortuna_private.bc_employee_archive_link SET bc_restore_confirmed=true WHERE perfil_id=p_perfil_id;
  END IF;
- RETURN jsonb_build_object('ok',true);
+ RETURN jsonb_build_object('ok',true,'perfil_id',p_perfil_id,'archivo_id',p_archivo_id,'estado',u.estado,'bc_restore_confirmed',true);
 END $f$;
 REVOKE ALL ON FUNCTION public.cc_block_f_confirm_bc_restore(uuid,uuid,uuid) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.cc_block_f_confirm_bc_restore(uuid,uuid,uuid) TO service_role;

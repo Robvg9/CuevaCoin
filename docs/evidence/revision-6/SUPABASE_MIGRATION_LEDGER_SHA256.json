@@ -486,7 +486,7 @@
     },
     {
       "file": "20261210105500_block_f_archive_restore_session_fence.sql",
-      "repository_blob_sha": "0e42c0735090d1c2ca9468ba047092fabe31359d",
+      "repository_blob_sha": "64bfca544ad673062ba0ff0580e65c4abcb62d6e",
       "applied_to_live": false,
       "execution_status": "pending_review_not_applied",
       "reason": "F-03 exact BC restore acknowledgement and session fence; requires companion bridge and isolated validation"
