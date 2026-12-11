@@ -649,6 +649,7 @@ try {
     }catch(error){lockTimeoutError=error;}
     assert.match(String(lockTimeoutError?.message||''),/lock timeout/i,
       'migration must obtain its bounded table lock before inspecting mismatched indexes');
+    await admin.query('ROLLBACK');
     await lockHolder.query('ROLLBACK');
     const lockedPairState=await admin.query(`
       SELECT to_regclass('public.solicitudes_retiro_idempotency_key_uidx') IS NOT NULL AS first_duplicate_retained,
