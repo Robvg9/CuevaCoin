@@ -8,7 +8,7 @@
 // Respuesta OK: { id: string, nombre: string, apellido: string, usuario: string }
 // Respuesta error: { error: string } (status != 200)
 
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.120.0'
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
 const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY')!
