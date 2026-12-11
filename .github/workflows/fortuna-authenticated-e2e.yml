@@ -5,13 +5,13 @@ on:
     branches: [main]
     paths:
       - "supabase/config.toml"
-      - "supabase/functions/fortuna-dispatch/**"
-      - "supabase/functions/bc-payroll-bridge/**"
+      - "supabase/functions/**"
       - "scripts/verify-bc533-bridge.mjs"
       - "supabase/migrations/**"
       - "supabase/tests/fortuna-local-e2e-grants.sql"
       - "scripts/e2e-fortuna-authenticated.mjs"
       - "scripts/verify-fortuna-edge-dispatch.mjs"
+      - "scripts/verify-edge-import-pins.mjs"
       - ".github/workflows/fortuna-authenticated-e2e.yml"
       - "scripts/verify-fortuna-ui-preview.mjs"
       - "docs/fortuna/FORTUNA_UI_PREVIEW_V1.md"
@@ -20,8 +20,7 @@ on:
     branches: [main, "feat/**", "fix/**"]
     paths:
       - "supabase/config.toml"
-      - "supabase/functions/fortuna-dispatch/**"
-      - "supabase/functions/bc-payroll-bridge/**"
+      - "supabase/functions/**"
       - "scripts/verify-bc533-bridge.mjs"
       - "supabase/migrations/**"
       - "supabase/tests/fortuna-local-e2e-grants.sql"
@@ -59,6 +58,10 @@ jobs:
         run: |
           supabase --version
           supabase config validate
+
+
+      - name: Verify pinned Edge Function dependencies
+        run: node scripts/verify-edge-import-pins.mjs
 
       - name: Verify dispatcher security and source contract
         run: node scripts/verify-fortuna-edge-dispatch.mjs
