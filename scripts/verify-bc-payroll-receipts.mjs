@@ -58,9 +58,9 @@ for (const [type, amount] of [["DEPOSITO", 137.25], ["RETIRO", 42.60]]) {
     { ...result, ok: false },
     { ...result, tipo: wrongType },
     { ...result, cantidad: amount + 1 },
-    { ...result, usuario_id: ids[4] },
+    { ...result, usuario_id: ownerId },
     { ...result, referencia_externa: "synthetic-other-reference" },
-    { ...result, transaccion_id: ids[4] },
+    { ...result, transaccion_id: operationId },
     { ...result, transaccion_id: "not-a-uuid" },
   ]) {
     await assert.rejects(
@@ -75,13 +75,13 @@ for (const [type, amount] of [["DEPOSITO", 137.25], ["RETIRO", 42.60]]) {
   );
 
   for (const [field, value] of [
-    ["idempotency_key", ids[4]],
-    ["admin_id", ids[4]],
-    ["usuario_id", ids[4]],
+    ["idempotency_key", ownerId],
+    ["admin_id", ownerId],
+    ["usuario_id", ownerId],
     ["tipo", wrongType],
     ["cantidad", amount + 1],
     ["referencia_externa", "synthetic-other-reference"],
-    ["transaccion_id", ids[4]],
+    ["transaccion_id", ownerId],
     ["completada", false],
   ]) {
     sandbox.__syntheticRows = [{ ...row, [field]: value }];
