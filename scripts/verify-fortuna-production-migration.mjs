@@ -554,6 +554,8 @@ try {
     const duplicateIndexFixtureSql=await readFile(duplicateIndexFixturePath,'utf8');
     assert.match(duplicateIndexMigrationSql,/BEGIN;[\s\S]*COMMIT;\s*$/i);
     assert.match(duplicateIndexMigrationSql,/SET\s+LOCAL\s+lock_timeout\s*=\s*'3s'/i);
+    assert.match(duplicateIndexMigrationSql,/LOCK\s+TABLE\s+public\.solicitudes_retiro\s+IN\s+ACCESS\s+EXCLUSIVE\s+MODE;[\s\S]*FOR\s+pair\s+IN/i,
+      'the relation lock must precede validation of all keeper/duplicate index pairs');
     for(const name of [
       'ux_solicitudes_retiro_idempotency_key',
       'solicitudes_retiro_idempotency_key_uidx',
@@ -637,6 +639,24 @@ try {
     assert.equal(mismatchState.rows[0].first_duplicate_retained,true,'valid first duplicate must not be dropped before all pairs validate');
     assert.equal(mismatchState.rows[0].wrong_second_duplicate_retained,true,'unexpected second duplicate must remain for review');
     console.log('PASS — unexpected duplicate definition aborts before any index drop');
+
+    const lockHolder=await connect('duplicate-withdrawal-index-lock-holder',port);
+    await lockHolder.query('BEGIN');
+    await lockHolder.query('LOCK TABLE public.solicitudes_retiro IN ROW EXCLUSIVE MODE');
+    let lockTimeoutError;
+    try{
+      await admin.query(duplicateIndexMigrationSql);
+    }catch(error){lockTimeoutError=error;}
+    assert.match(String(lockTimeoutError?.message||''),/lock timeout/i,
+      'migration must obtain its bounded table lock before inspecting mismatched indexes');
+    await lockHolder.query('ROLLBACK');
+    const lockedPairState=await admin.query(`
+      SELECT to_regclass('public.solicitudes_retiro_idempotency_key_uidx') IS NOT NULL AS first_duplicate_retained,
+             to_regclass('public.solicitudes_retiro_un_pendiente_usuario_uidx') IS NOT NULL AS wrong_second_duplicate_retained
+    `);
+    assert.equal(lockedPairState.rows[0].first_duplicate_retained,true,'lock timeout must leave the first duplicate untouched');
+    assert.equal(lockedPairState.rows[0].wrong_second_duplicate_retained,true,'lock timeout must leave the mismatched duplicate untouched');
+    console.log('PASS — concurrent relation lock hits the three-second timeout before index validation or mutation');
   }
 } finally {
   for (const client of clients) { try { await client.end(); } catch {} }
@@ -646,4 +666,3 @@ try {
   }
   await removeWithRetry(databaseDir);
 }
-
