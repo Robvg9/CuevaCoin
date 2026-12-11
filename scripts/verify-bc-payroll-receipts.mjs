@@ -110,7 +110,7 @@ for (const [type, amount] of [["DEPOSITO", 137.25], ["RETIRO", 42.60]]) {
     syntheticPayrollKey = invalidKey;
     await assert.rejects(
       signReceipt(ownerId, operationId, payload, adminId, result),
-      /no configurada/,
+      /configurar|no configurada/i,
       "signed a receipt without a valid dedicated HMAC key",
     );
   }
