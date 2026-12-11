@@ -10,7 +10,7 @@ async function collect(directory) {
   for (const entry of entries) {
     const fullPath = path.join(directory, entry.name);
     if (entry.isDirectory()) files.push(...await collect(fullPath));
-    else if (/\\.(?:ts|tsx|js|mjs)$/.test(entry.name)) files.push(fullPath);
+    else if (/\.(?:ts|tsx|js|mjs)$/.test(entry.name)) files.push(fullPath);
   }
   return files;
 }
@@ -18,11 +18,11 @@ async function collect(directory) {
 let importCount = 0;
 for (const file of await collect(root)) {
   const source = await readFile(file, 'utf8');
-  const matches = [...source.matchAll(/https:\\/\\/esm\\.sh\\/@supabase\\/supabase-js@([^'"\\s]+)/g)];
+  const matches = [...source.matchAll(/https:\/\/esm\.sh\/@supabase\/supabase-js@([^'"\s]+)/g)];
   for (const match of matches) {
-    assert.equal(match[1], expectedVersion, `${file}: Supabase JS must stay pinned to ${expectedVersion}`);
+    assert.equal(match[1], expectedVersion, file + ': Supabase JS must stay pinned to ' + expectedVersion);
     importCount += 1;
   }
 }
 assert.equal(importCount, 11, 'expected all eleven current Edge Function SDK imports to be checked');
-console.log(`PASS — all ${importCount} Edge Function Supabase JS imports are pinned to ${expectedVersion}`);
+console.log('PASS — all ' + importCount + ' Edge Function Supabase JS imports are pinned to ' + expectedVersion);
