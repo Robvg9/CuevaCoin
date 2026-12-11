@@ -26,7 +26,7 @@ for (const file of await collect(root)) {
 }
 assert.equal(importCount, 11, 'expected all eleven current Edge Function SDK imports to be checked');
 const html = await readFile('index.html', 'utf8');
-const cdnMatches = [...html.matchAll(/https:\/\/cdn\.jsdelivr\.net\/npm\/@supabase\/supabase-js@([^/"\\s]+)/g)];
+const cdnMatches = [...html.matchAll(/https:\/\/cdn\.jsdelivr\.net\/npm\/@supabase\/supabase-js@([^/"'\s]+)/g)];
 assert.equal(cdnMatches.length, 1, 'expected one Supabase JS CDN import in index.html');
 assert.equal(cdnMatches[0][1], expectedVersion, 'browser Supabase JS must match the exact Edge Function version');
 console.log('PASS — all ' + importCount + ' Edge Function Supabase JS imports are pinned to ' + expectedVersion);
