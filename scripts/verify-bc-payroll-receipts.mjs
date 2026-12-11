@@ -7,12 +7,13 @@ import vm from "node:vm";
 const source = readFileSync(new URL("../supabase/functions/bc-payroll-bridge/index.ts", import.meta.url), "utf8");
 const keyBytes = Buffer.alloc(32, 0x42);
 const keyHex = keyBytes.toString("hex");
+let syntheticPayrollKey = keyHex;
 const sandbox = {
   crypto: webcrypto,
   TextEncoder,
   Deno: {
     serve() {},
-    env: { get(name) { return name === "BC_PAYROLL_RECEIPT_KEY" ? keyHex : undefined; } },
+    env: { get(name) { return name === "BC_PAYROLL_RECEIPT_KEY" ? syntheticPayrollKey : undefined; } },
   },
 };
 vm.createContext(sandbox);
@@ -103,6 +104,17 @@ for (const [type, amount] of [["DEPOSITO", 137.25], ["RETIRO", 42.60]]) {
     signReceipt(ownerId, operationId, payload, adminId, result),
     /Falta el registro durable/,
   );
+
+  sandbox.__syntheticRows = [row];
+  for (const invalidKey of ["", "not-hex", "f".repeat(63)]) {
+    syntheticPayrollKey = invalidKey;
+    await assert.rejects(
+      signReceipt(ownerId, operationId, payload, adminId, result),
+      /no configurada/,
+      "signed a receipt without a valid dedicated HMAC key",
+    );
+  }
+  syntheticPayrollKey = keyHex;
 }
 
 console.log("PASS: synthetic deposit and withdrawal receipts match canonical HMAC; wrong result and durable-row variants fail closed");
