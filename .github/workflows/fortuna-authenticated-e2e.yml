@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "supabase/config.toml"
+      - "index.html"
       - "supabase/functions/**"
       - "scripts/verify-bc533-bridge.mjs"
       - "supabase/migrations/**"
@@ -20,6 +21,7 @@ on:
     branches: [main, "feat/**", "fix/**"]
     paths:
       - "supabase/config.toml"
+      - "index.html"
       - "supabase/functions/**"
       - "scripts/verify-bc533-bridge.mjs"
       - "supabase/migrations/**"
