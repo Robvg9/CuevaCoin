@@ -6,6 +6,7 @@ on:
     paths:
       - "supabase/config.toml"
       - "index.html"
+      - "service-worker.js"
       - "supabase/functions/**"
       - "scripts/verify-bc533-bridge.mjs"
       - "supabase/migrations/**"
@@ -22,6 +23,7 @@ on:
     paths:
       - "supabase/config.toml"
       - "index.html"
+      - "service-worker.js"
       - "supabase/functions/**"
       - "scripts/verify-bc533-bridge.mjs"
       - "supabase/migrations/**"
