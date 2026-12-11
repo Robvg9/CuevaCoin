@@ -8,6 +8,7 @@ on:
       - "supabase/functions/fortuna-dispatch/**"
       - "supabase/functions/bc-payroll-bridge/**"
       - "scripts/verify-bc533-bridge.mjs"
+      - "scripts/verify-bc-payroll-receipts.mjs"
       - "supabase/migrations/**"
       - "supabase/tests/fortuna-local-e2e-grants.sql"
       - "scripts/e2e-fortuna-authenticated.mjs"
@@ -17,12 +18,15 @@ on:
       - "docs/fortuna/FORTUNA_UI_PREVIEW_V1.md"
       - ".github/workflows/fortuna-ui-preview.yml"
   push:
+
+  push:
     branches: [main, "feat/**", "fix/**"]
     paths:
       - "supabase/config.toml"
       - "supabase/functions/fortuna-dispatch/**"
       - "supabase/functions/bc-payroll-bridge/**"
       - "scripts/verify-bc533-bridge.mjs"
+      - "scripts/verify-bc-payroll-receipts.mjs"
       - "supabase/migrations/**"
       - "supabase/tests/fortuna-local-e2e-grants.sql"
       - "scripts/e2e-fortuna-authenticated.mjs"
@@ -62,6 +66,9 @@ jobs:
 
       - name: Verify dispatcher security and source contract
         run: node scripts/verify-fortuna-edge-dispatch.mjs
+
+      - name: Verify payroll HMAC receipts with synthetic data
+        run: node scripts/verify-bc-payroll-receipts.mjs
 
       - name: Verify coordinated archive Edge handler (isolated failure and retry)
         run: node scripts/verify-bc533-bridge.mjs
