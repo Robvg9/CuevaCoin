@@ -11,6 +11,8 @@ on:
       - "scripts/verify-bc-payroll-receipts.mjs"
       - "supabase/migrations/**"
       - "supabase/tests/fortuna-local-e2e-grants.sql"
+      - "supabase/tests/bc533-archive-contract.sql"
+      - "supabase/tests/bc533-archive-fixture.sql"
       - "scripts/e2e-fortuna-authenticated.mjs"
       - "scripts/verify-fortuna-edge-dispatch.mjs"
       - ".github/workflows/fortuna-authenticated-e2e.yml"
@@ -27,6 +29,8 @@ on:
       - "scripts/verify-bc-payroll-receipts.mjs"
       - "supabase/migrations/**"
       - "supabase/tests/fortuna-local-e2e-grants.sql"
+      - "supabase/tests/bc533-archive-contract.sql"
+      - "supabase/tests/bc533-archive-fixture.sql"
       - "scripts/e2e-fortuna-authenticated.mjs"
       - "scripts/verify-fortuna-edge-dispatch.mjs"
       - ".github/workflows/fortuna-authenticated-e2e.yml"
@@ -82,6 +86,10 @@ jobs:
       - name: Apply separately approved schema USAGE grants locally only
         run: |
           supabase db query -f supabase/tests/fortuna-local-e2e-grants.sql
+
+      - name: Verify archive replay and restore-session fences on disposable local Supabase
+        run: |
+          supabase db query -f supabase/tests/bc533-archive-contract.sql
 
       - name: Export local API URL and public key
         shell: bash
