@@ -547,6 +547,118 @@ try {
     }
     console.log('PASS — CC533 archive state, balance protection, operation UUID and stale REST/RLS actor');
   }
+  if(process.env.CC_DUPLICATE_INDEX_MIGRATION_SQL_FILE){
+    const duplicateIndexFixturePath=process.env.CC_DUPLICATE_INDEX_FIXTURE_SQL_FILE;
+    if(!duplicateIndexFixturePath)throw Error('Missing CC_DUPLICATE_INDEX_FIXTURE_SQL_FILE');
+    const duplicateIndexMigrationSql=await readFile(process.env.CC_DUPLICATE_INDEX_MIGRATION_SQL_FILE,'utf8');
+    const duplicateIndexFixtureSql=await readFile(duplicateIndexFixturePath,'utf8');
+    assert.match(duplicateIndexMigrationSql,/BEGIN;[\s\S]*COMMIT;\s*$/i);
+    assert.match(duplicateIndexMigrationSql,/SET\s+LOCAL\s+lock_timeout\s*=\s*'3s'/i);
+    assert.match(duplicateIndexMigrationSql,/LOCK\s+TABLE\s+public\.solicitudes_retiro\s+IN\s+ACCESS\s+EXCLUSIVE\s+MODE;[\s\S]*FOR\s+pair\s+IN/i,
+      'the relation lock must precede validation of all keeper/duplicate index pairs');
+    for(const name of [
+      'ux_solicitudes_retiro_idempotency_key',
+      'solicitudes_retiro_idempotency_key_uidx',
+      'ux_solicitudes_retiro_un_pendiente_por_usuario',
+      'solicitudes_retiro_un_pendiente_usuario_uidx',
+    ])assert.ok(duplicateIndexMigrationSql.includes(name),`missing guarded index name ${name}`);
+    assert.match(duplicateIndexMigrationSql,/idx\.indislive\s+AND\s+idx\.indisunique\s+AND\s+idx\.indisvalid\s+AND\s+idx\.indisready/i);
+    assert.doesNotMatch(duplicateIndexMigrationSql,/\bCASCADE\b|\bTRUNCATE\b|\bDELETE\s+FROM\b|\bUPDATE\s+/i);
+    assert.match(duplicateIndexFixtureSql,/synthetic-withdrawal-key-001/);
+    console.log('PASS — duplicate withdrawal-index migration is transactional, guarded, and contains no row mutation');
+
+    await admin.query(duplicateIndexFixtureSql);
+    const fixtureCount=await admin.query("SELECT count(*)::int AS count FROM public.solicitudes_retiro WHERE idempotency_key='synthetic-withdrawal-key-001'");
+    assert.equal(fixtureCount.rows[0].count,1);
+    await admin.query(duplicateIndexMigrationSql);
+    const indexState=await admin.query(`
+      SELECT indexrelid::regclass::text AS name, indislive, indisunique, indisvalid, indisready
+      FROM pg_index
+      WHERE indrelid='public.solicitudes_retiro'::regclass
+      ORDER BY indexrelid::regclass::text
+    `);
+    const indexNames=indexState.rows.map(row=>row.name);
+    for(const name of ['ux_solicitudes_retiro_idempotency_key','ux_solicitudes_retiro_un_pendiente_por_usuario']){
+      const row=indexState.rows.find(item=>item.name===name);
+      assert.ok(row,`keeper ${name} must remain`);
+      assert.equal(row.indislive,true);
+      assert.equal(row.indisunique,true);
+      assert.equal(row.indisvalid,true);
+      assert.equal(row.indisready,true);
+    }
+    for(const name of ['solicitudes_retiro_idempotency_key_uidx','solicitudes_retiro_un_pendiente_usuario_uidx'])assert.ok(!indexNames.includes(name),`duplicate ${name} must be removed`);
+    const preserved=await admin.query("SELECT count(*)::int AS count FROM public.solicitudes_retiro WHERE idempotency_key='synthetic-withdrawal-key-001'");
+    assert.equal(preserved.rows[0].count,1,'index cleanup must preserve the synthetic row');
+    await admin.query(duplicateIndexMigrationSql);
+    console.log('PASS — duplicate indexes removed on a synthetic table; keeper indexes and row remain; rerun is idempotent');
+
+    await admin.query('SET enable_seqscan=off');
+    const idempotencyPlan=await admin.query("EXPLAIN SELECT id FROM public.solicitudes_retiro WHERE idempotency_key='synthetic-withdrawal-key-001'");
+    const pendingPlan=await admin.query("EXPLAIN SELECT id FROM public.solicitudes_retiro WHERE usuario_id='11111111-1111-4111-8111-111111111111' AND estado='pendiente'");
+    assert.match(idempotencyPlan.rows.map(row=>row['QUERY PLAN']).join('\n'),/ux_solicitudes_retiro_idempotency_key/);
+    assert.match(pendingPlan.rows.map(row=>row['QUERY PLAN']).join('\n'),/ux_solicitudes_retiro_un_pendiente_por_usuario/);
+    await admin.query('RESET enable_seqscan');
+    console.log('PASS — synthetic EXPLAIN probes select each retained keeper after duplicate removal');
+
+    await admin.query('BEGIN');
+    await admin.query('SAVEPOINT duplicate_idempotency_probe');
+    let duplicateKeyError;
+    try{
+      await admin.query("INSERT INTO public.solicitudes_retiro(usuario_id,cantidad,estado,idempotency_key) VALUES ('22222222-2222-4222-8222-222222222222',25,'completada','synthetic-withdrawal-key-001')");
+    }catch(error){duplicateKeyError=error;}
+    assert.equal(duplicateKeyError?.code,'23505','idempotency key keeper must reject duplicates');
+    await admin.query('ROLLBACK TO SAVEPOINT duplicate_idempotency_probe');
+    await admin.query('SAVEPOINT duplicate_pending_probe');
+    let duplicatePendingError;
+    try{
+      await admin.query("INSERT INTO public.solicitudes_retiro(usuario_id,cantidad,estado,idempotency_key) VALUES ('11111111-1111-4111-8111-111111111111',30,'pendiente','synthetic-withdrawal-key-002')");
+    }catch(error){duplicatePendingError=error;}
+    assert.equal(duplicatePendingError?.code,'23505','pending withdrawal keeper must reject a second pending request');
+    await admin.query('ROLLBACK TO SAVEPOINT duplicate_pending_probe');
+    await admin.query("INSERT INTO public.solicitudes_retiro(usuario_id,cantidad,estado,idempotency_key) VALUES ('11111111-1111-4111-8111-111111111111',30,'completada',NULL),('11111111-1111-4111-8111-111111111111',35,'completada',NULL)");
+    await admin.query('ROLLBACK');
+    console.log('PASS — synthetic uniqueness probes reject duplicate keys/pending rows and allow multiple completed rows');
+
+    await admin.query(`
+      CREATE UNIQUE INDEX solicitudes_retiro_idempotency_key_uidx
+        ON public.solicitudes_retiro (idempotency_key)
+        WHERE idempotency_key IS NOT NULL;
+      CREATE UNIQUE INDEX solicitudes_retiro_un_pendiente_usuario_uidx
+        ON public.solicitudes_retiro (id);
+    `);
+    let mismatchError;
+    try{
+      await admin.query(duplicateIndexMigrationSql);
+    }catch(error){mismatchError=error;}
+    assert.equal(mismatchError?.code,'55000','unexpected duplicate definition must abort closed');
+    await admin.query('ROLLBACK');
+    const mismatchState=await admin.query(`
+      SELECT to_regclass('public.solicitudes_retiro_idempotency_key_uidx') IS NOT NULL AS first_duplicate_retained,
+             to_regclass('public.solicitudes_retiro_un_pendiente_usuario_uidx') IS NOT NULL AS wrong_second_duplicate_retained
+    `);
+    assert.equal(mismatchState.rows[0].first_duplicate_retained,true,'valid first duplicate must not be dropped before all pairs validate');
+    assert.equal(mismatchState.rows[0].wrong_second_duplicate_retained,true,'unexpected second duplicate must remain for review');
+    console.log('PASS — unexpected duplicate definition aborts before any index drop');
+
+    const lockHolder=await connect('duplicate-withdrawal-index-lock-holder',port);
+    await lockHolder.query('BEGIN');
+    await lockHolder.query('LOCK TABLE public.solicitudes_retiro IN ROW EXCLUSIVE MODE');
+    let lockTimeoutError;
+    try{
+      await admin.query(duplicateIndexMigrationSql);
+    }catch(error){lockTimeoutError=error;}
+    assert.match(String(lockTimeoutError?.message||''),/lock timeout/i,
+      'migration must obtain its bounded table lock before inspecting mismatched indexes');
+    await admin.query('ROLLBACK');
+    await lockHolder.query('ROLLBACK');
+    const lockedPairState=await admin.query(`
+      SELECT to_regclass('public.solicitudes_retiro_idempotency_key_uidx') IS NOT NULL AS first_duplicate_retained,
+             to_regclass('public.solicitudes_retiro_un_pendiente_usuario_uidx') IS NOT NULL AS wrong_second_duplicate_retained
+    `);
+    assert.equal(lockedPairState.rows[0].first_duplicate_retained,true,'lock timeout must leave the first duplicate untouched');
+    assert.equal(lockedPairState.rows[0].wrong_second_duplicate_retained,true,'lock timeout must leave the mismatched duplicate untouched');
+    console.log('PASS — concurrent relation lock hits the three-second timeout before index validation or mutation');
+  }
 } finally {
   for (const client of clients) { try { await client.end(); } catch {} }
   if (postgresStarted && postgres) {
