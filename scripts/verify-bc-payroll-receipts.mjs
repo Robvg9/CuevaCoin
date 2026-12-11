@@ -65,7 +65,7 @@ for (const [type, amount] of [["DEPOSITO", 137.25], ["RETIRO", 42.60]]) {
   ]) {
     await assert.rejects(
       signReceipt(ownerId, operationId, payload, adminId, badResult),
-      /CuevaCoin no confirmó|identificador inválido/,
+      /CuevaCoin no confirmó|identificador inválido|registro durable.*no coincide/,
     );
   }
 
