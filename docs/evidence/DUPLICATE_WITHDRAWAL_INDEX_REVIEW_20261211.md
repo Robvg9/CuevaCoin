@@ -28,7 +28,7 @@ The native PostgreSQL harness adds a synthetic-only fixture and checks row prese
 ## Status and limits
 
 - This remains an unapplied review candidate based on read-only catalog observations; no shared or production database was changed.
-- Draft PR #77 is open at `https://github.com/Robvg9/CuevaCoin/pull/77`; the latest lock-hardening change is awaiting native PostgreSQL CI.
-- The ledger manifest records this migration as pending and not applied. Local static verification must pass before the next commit.
-- The native PostgreSQL 17.11 test and GitHub Actions remain pending because GitHub access is unavailable in this environment and no local PostgreSQL runtime is installed.
-- Do not apply the migration until native PostgreSQL CI passes and the normal owner review and release gates are satisfied.
+- Draft PR #77 is open at `https://github.com/Robvg9/CuevaCoin/pull/77`, current HEAD `c0581737402ab854c1a3cfd05aebdeb01e1a90d4`.
+- On the unchanged migration candidate commit `dfd5c0228373426aae246ac3dc3feb38393ece78`, Step 10 SQL safety run [48732901323](https://github.com/Robvg9/CuevaCoin/actions/runs/48732901323), native PostgreSQL 17.11 run [48732901160](https://github.com/Robvg9/CuevaCoin/actions/runs/48732901160), atomic UI run [48732901186](https://github.com/Robvg9/CuevaCoin/actions/runs/48732901186), authenticated local Supabase E2E [48732906256](https://github.com/Robvg9/CuevaCoin/actions/runs/48732906256), and FORTUNA owner UI contract [48732906268](https://github.com/Robvg9/CuevaCoin/actions/runs/48732906268) passed.
+- The current harness HEAD passed native PostgreSQL 17.11 run [48734999338](https://github.com/Robvg9/CuevaCoin/actions/runs/48734999338), including the three-second concurrent-lock timeout assertion and no-mutation check. Local syntax, migration provenance and `git diff --check` also pass.
+- The ledger manifest records this migration as pending and not applied. No shared or production database was changed; owner review and F-05/F-06 release gates still apply before any future production migration.
