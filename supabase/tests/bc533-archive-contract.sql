@@ -3,6 +3,7 @@ DO $test$
 DECLARE adm uuid:=gen_random_uuid();worker uuid:=gen_random_uuid();other uuid:=gen_random_uuid();
  bc uuid:=gen_random_uuid(); job uuid:=gen_random_uuid(); job2 uuid:=gen_random_uuid(); job3 uuid:=gen_random_uuid(); old_session uuid:=gen_random_uuid(); fresh_session uuid:=gen_random_uuid(); denied boolean; r jsonb;
 BEGIN
+ INSERT INTO auth.users(id) VALUES(adm),(worker),(other);
  INSERT INTO public.perfiles(id,es_admin,es_dependiente,estado,saldo,nombre,usuario) VALUES
  (adm,true,false,'activo',0,'QA owner','qaowner'),
  (worker,false,true,'activo',0,'QA employee','qaworker'),
@@ -19,7 +20,7 @@ BEGIN
  IF NOT denied THEN RAISE EXCEPTION 'Non-service caller accessed bridge';END IF;
  PERFORM set_config('request.jwt.claim.role','service_role',true);
  PERFORM set_config('request.jwt.claim.sub','',true);
- INSERT INTO public.solicitudes_retiro(usuario_id,estado) VALUES(worker,'pendiente');
+ INSERT INTO public.solicitudes_retiro(usuario_id,estado,cantidad) VALUES(worker,'pendiente',1);
  denied:=false;BEGIN PERFORM public.cc_bc_employee_archive(adm,worker,bc,'ARCHIVAR',job);EXCEPTION WHEN check_violation THEN denied:=true;END;
  IF NOT denied THEN RAISE EXCEPTION 'Pending withdrawal not blocked';END IF;
  UPDATE public.solicitudes_retiro SET estado='rechazado' WHERE usuario_id=worker;
