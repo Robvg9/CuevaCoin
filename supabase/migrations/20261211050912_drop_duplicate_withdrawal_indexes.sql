@@ -1,6 +1,7 @@
 -- Remove only the two verified, redundant withdrawal indexes. Keep the names
 -- used by the original migrations so the idempotency and pending guards remain.
 -- This migration is intentionally fail-closed if either live definition differs.
+-- Its pending, not-applied provenance is recorded in the revision-6 ledger manifest.
 BEGIN;
 -- Avoid waiting behind long-running work for the exclusive relation lock used
 -- by DROP INDEX. If the table is busy, fail and let the migration be retried.
