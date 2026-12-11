@@ -53,25 +53,49 @@ for (const [type, amount] of [["DEPOSITO", 137.25], ["RETIRO", 42.60]]) {
   const expected = createHmac("sha256", keyBytes).update(message).digest("hex");
   assert.equal(receipt, expected, `wrong ${type} receipt bytes`);
 
+  const wrongType = type === "DEPOSITO" ? "RETIRO" : "DEPOSITO";
+  for (const badResult of [
+    { ...result, ok: false },
+    { ...result, tipo: wrongType },
+    { ...result, cantidad: amount + 1 },
+    { ...result, usuario_id: ids[4] },
+    { ...result, referencia_externa: "synthetic-other-reference" },
+    { ...result, transaccion_id: ids[4] },
+    { ...result, transaccion_id: "not-a-uuid" },
+  ]) {
+    await assert.rejects(
+      signReceipt(ownerId, operationId, payload, adminId, badResult),
+      /CuevaCoin no confirmó|identificador inválido/,
+    );
+  }
+
   await assert.rejects(
-    signReceipt(ownerId, operationId, payload, adminId, { ...result, cantidad: amount + 1 }),
-    /CuevaCoin no confirmó/,
-  );
-  await assert.rejects(
-    signReceipt(ownerId, operationId, payload, adminId, { ...result, usuario_id: ids[4] }),
-    /CuevaCoin no confirmó/,
+    signReceipt(ownerId, operationId, { ...payload, cantidad: amount + 0.001 }, adminId, result),
+    /importe inválido/,
   );
 
-  sandbox.__syntheticRows = [{ ...row, admin_id: ids[4] }];
-  await assert.rejects(
-    signReceipt(ownerId, operationId, payload, adminId, result),
-    /registro durable.*no coincide/,
-  );
+  for (const [field, value] of [
+    ["idempotency_key", ids[4]],
+    ["admin_id", ids[4]],
+    ["usuario_id", ids[4]],
+    ["tipo", wrongType],
+    ["cantidad", amount + 1],
+    ["referencia_externa", "synthetic-other-reference"],
+    ["transaccion_id", ids[4]],
+    ["completada", false],
+  ]) {
+    sandbox.__syntheticRows = [{ ...row, [field]: value }];
+    await assert.rejects(
+      signReceipt(ownerId, operationId, payload, adminId, result),
+      /registro durable.*no coincide/,
+      `accepted mismatched durable ${field}`,
+    );
+  }
 
-  sandbox.__syntheticRows = [{ ...row, completada: false }];
+  sandbox.__syntheticRows = [];
   await assert.rejects(
     signReceipt(ownerId, operationId, payload, adminId, result),
-    /registro durable.*no coincide/,
+    /Falta el registro durable/,
   );
 
   sandbox.__syntheticRows = [row, row];
