@@ -21,15 +21,14 @@ Remediation references: [duplicate indexes](https://supabase.com/docs/guides/dat
 
 ## Candidate migration
 
-`supabase/migrations/20261211050912_drop_duplicate_withdrawal_indexes.sql` validates both retained indexes and every duplicate's exact normalized definition before issuing either drop. It refuses unexpected or unusable definitions and indexes attached to constraints. The migration is transactional and rerunnable. A three-second local lock timeout makes it abort if the required DDL lock is delayed. Normal PostgreSQL `DROP INDEX` takes an `ACCESS EXCLUSIVE` lock on the parent table and can briefly block reads and writes, so apply only through an approved low-traffic window after CI; [PostgreSQL 17 documents the lock behavior](https://www.postgresql.org/docs/17/sql-dropindex.html). The two retained unique indexes continue to enforce the original guards.
+`supabase/migrations/20261211050912_drop_duplicate_withdrawal_indexes.sql` obtains an `ACCESS EXCLUSIVE` table lock before validating both retained indexes and every duplicate's exact normalized definition. This closes the gap where concurrent DDL could replace an index after validation but before the drop. It refuses unexpected or unusable definitions and indexes attached to constraints. The migration is transactional and rerunnable. A three-second local lock timeout makes it abort if the table is busy. The lock can briefly block reads and writes, so apply only through an approved low-traffic window after CI; [PostgreSQL 17 documents the lock behavior](https://www.postgresql.org/docs/17/sql-dropindex.html). The two retained unique indexes continue to enforce the original guards.
 
 The native PostgreSQL harness adds a synthetic-only fixture and checks row preservation, idempotency and pending-row uniqueness, completed-row predicate behavior, rerun safety, and abort-before-drop behavior for an unexpected duplicate definition. The test table and all test rows exist only in the disposable PostgreSQL instance created by the harness.
 
 ## Status and limits
 
-- This is a local review candidate based on a fresh catalog observation; the migration has not been applied to any shared or production database.
-- The branch is local-only and has not been pushed or opened as a pull request.
-- Node syntax and `git diff --check` pass locally.
+- This remains an unapplied review candidate based on read-only catalog observations; no shared or production database was changed.
+- Draft PR #77 is open at `https://github.com/Robvg9/CuevaCoin/pull/77`; the latest lock-hardening change is awaiting native PostgreSQL CI.
+- The ledger manifest records this migration as pending and not applied. Local static verification must pass before the next commit.
 - The native PostgreSQL 17.11 test and GitHub Actions remain pending because GitHub access is unavailable in this environment and no local PostgreSQL runtime is installed.
 - Do not apply the migration until native PostgreSQL CI passes and the normal owner review and release gates are satisfied.
-

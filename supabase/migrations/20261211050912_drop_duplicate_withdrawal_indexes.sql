@@ -22,6 +22,10 @@ BEGIN
       USING ERRCODE = '55000';
   END IF;
 
+  -- Freeze the table's index catalog while validating both pairs so a concurrent
+  -- index replacement cannot slip between verification and the DROP statements.
+  LOCK TABLE public.solicitudes_retiro IN ACCESS EXCLUSIVE MODE;
+
   FOR pair IN
     SELECT * FROM (VALUES
       (
