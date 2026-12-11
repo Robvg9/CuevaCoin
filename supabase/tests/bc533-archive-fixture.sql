@@ -1,7 +1,7 @@
 -- Only used by the disposable native PostgreSQL integration suite.
 ALTER TABLE public.perfiles ADD COLUMN IF NOT EXISTS es_dependiente boolean NOT NULL DEFAULT false,
  ADD COLUMN IF NOT EXISTS saldo numeric NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS nombre text, ADD COLUMN IF NOT EXISTS usuario text;
-CREATE TABLE public.solicitudes_retiro(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),usuario_id uuid,estado text);
+CREATE TABLE public.solicitudes_retiro(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),usuario_id uuid,estado text,cantidad numeric NOT NULL DEFAULT 0);
 CREATE TABLE public.auditoria(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),usuario_id uuid,usuario_nombre text,accion text);
 CREATE ROLE authenticator NOLOGIN;
 CREATE FUNCTION auth.role() RETURNS text LANGUAGE sql STABLE AS $$SELECT nullif(current_setting('request.jwt.claim.role',true),'')$$;
