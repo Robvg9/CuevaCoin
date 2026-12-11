@@ -27,7 +27,7 @@
 // propia foto (no hay caso de uso para que un admin suba la foto de
 // otro, a diferencia de enviar-push).
 
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.120.0'
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
 const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY')!

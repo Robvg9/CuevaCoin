@@ -1,5 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.120.0";
 import nodemailer from "npm:nodemailer@9.0.6";
 
 const APP_ORIGIN = "https://cuevacoin.robvg9.workers.dev";
