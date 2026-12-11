@@ -478,11 +478,10 @@
     },
     {
       "file": "20261211050912_drop_duplicate_withdrawal_indexes.sql",
-      "repository_blob_sha": "b371c5bc25e9494667117c1bbbf8808f8fb6b3bd",
+      "repository_blob_sha": "802d40a71be3bed775c858c355013436bd5d4995",
       "applied_to_live": false,
       "execution_status": "pending_review_not_applied",
       "reason": "CuevaCoin duplicate withdrawal-index cleanup candidate; only exact redundant indexes may be removed after CI and owner approval"
     }
   ]
 }
-
