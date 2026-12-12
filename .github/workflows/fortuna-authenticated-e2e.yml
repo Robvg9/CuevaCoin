@@ -8,8 +8,11 @@ on:
       - "supabase/functions/fortuna-dispatch/**"
       - "supabase/functions/bc-payroll-bridge/**"
       - "scripts/verify-bc533-bridge.mjs"
+      - "scripts/verify-bc-payroll-receipts.mjs"
       - "supabase/migrations/**"
       - "supabase/tests/fortuna-local-e2e-grants.sql"
+      - "supabase/tests/bc533-archive-contract.sql"
+      - "supabase/tests/bc533-archive-fixture.sql"
       - "scripts/e2e-fortuna-authenticated.mjs"
       - "scripts/verify-fortuna-edge-dispatch.mjs"
       - ".github/workflows/fortuna-authenticated-e2e.yml"
@@ -23,8 +26,11 @@ on:
       - "supabase/functions/fortuna-dispatch/**"
       - "supabase/functions/bc-payroll-bridge/**"
       - "scripts/verify-bc533-bridge.mjs"
+      - "scripts/verify-bc-payroll-receipts.mjs"
       - "supabase/migrations/**"
       - "supabase/tests/fortuna-local-e2e-grants.sql"
+      - "supabase/tests/bc533-archive-contract.sql"
+      - "supabase/tests/bc533-archive-fixture.sql"
       - "scripts/e2e-fortuna-authenticated.mjs"
       - "scripts/verify-fortuna-edge-dispatch.mjs"
       - ".github/workflows/fortuna-authenticated-e2e.yml"
@@ -63,6 +69,9 @@ jobs:
       - name: Verify dispatcher security and source contract
         run: node scripts/verify-fortuna-edge-dispatch.mjs
 
+      - name: Verify payroll HMAC receipts with synthetic data
+        run: node scripts/verify-bc-payroll-receipts.mjs
+
       - name: Verify coordinated archive Edge handler (isolated failure and retry)
         run: node scripts/verify-bc533-bridge.mjs
 
@@ -77,6 +86,18 @@ jobs:
       - name: Apply separately approved schema USAGE grants locally only
         run: |
           supabase db query -f supabase/tests/fortuna-local-e2e-grants.sql
+
+      - name: Verify archive replay and restore-session fences on disposable local Supabase
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t db_containers < <(docker ps --filter 'name=supabase_db_' --format '{{.ID}}')
+          if [ "${#db_containers[@]}" -ne 1 ]; then
+            docker ps --format 'table {{.Names}}\t{{.Status}}'
+            echo "Expected exactly one disposable Supabase database container." >&2
+            exit 1
+          fi
+          docker exec -i "${db_containers[0]}" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/bc533-archive-contract.sql
 
       - name: Export local API URL and public key
         shell: bash

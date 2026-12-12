@@ -52,6 +52,9 @@ Deno.serve(async (req) => {
       });
     }
 
+    const {data:sessionAllowed,error:sessionError}=await supabaseUsuario.rpc("cc_archived_actor_allowed");
+    if(sessionError||sessionAllowed!==true)return new Response(JSON.stringify({error:"Sesión revocada o cuenta inactiva"}),{status:403,headers:{...corsHeaders,"Content-Type":"application/json"}});
+
     const identidadGoogle = user.identities?.find((i: { provider: string }) => i.provider === "google");
     if (!identidadGoogle) {
       return new Response(JSON.stringify({ error: "Esta cuenta no tiene una identidad de Google vinculada" }), {
