@@ -24,3 +24,5 @@ supabase/**
 dev/
 dev/**
 scripts/sl11-source-contract.test.mjs
+
+scripts/sl11-window.test.mjs
