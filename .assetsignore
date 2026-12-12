@@ -19,3 +19,8 @@ node_modules/**
 # SQL migrations and project configuration are source/control artifacts, not public static assets.
 supabase/
 supabase/**
+
+# Internal SL11 connector sources and tests are not browser assets.
+dev/
+dev/**
+scripts/sl11-source-contract.test.mjs
