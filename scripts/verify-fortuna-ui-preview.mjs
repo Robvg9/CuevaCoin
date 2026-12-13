@@ -98,21 +98,21 @@ assert.doesNotMatch(html, /fortuna-obligation-due-date/);
 assert.match(html, /aria-live="polite"/);
 assert.match(html, /Por cobrar[\s\S]*Por pagar/);
 assert.match(html, /CUP[\s\S]*USD[\s\S]*EUR/);
-assert.match(html, /ui\.js\?v=170/);
-assert.equal(sw.match(/const CACHE_NAME = 'cuevacoin-shell-v(\d+)'/)?.[1], '170');
-assert.equal(html.match(/const VERSION_FALLBACK = 'V\.(\d+)'/)?.[1], '170');
-assert.equal(app.match(/const VERSION_FALLBACK = 'V\.(\d+)'/)?.[1], '170');
-assert.match(sw, /\/js\/finance\/fortuna\/ui\.js\?v=170/);
+assert.match(html, /ui\.js\?v=171/);
+assert.equal(sw.match(/const CACHE_NAME = 'cuevacoin-shell-v(\d+)'/)?.[1], '171');
+assert.equal(html.match(/const VERSION_FALLBACK = 'V\.(\d+)'/)?.[1], '171');
+assert.equal(app.match(/const VERSION_FALLBACK = 'V\.(\d+)'/)?.[1], '171');
+assert.match(sw, /\/js\/finance\/fortuna\/ui\.js\?v=171/);
 assert.match(sw, /\/js\/finance\/fortuna\/preview-domain\.mjs/);
 assert.match(sw, /\/js\/finance\/fortuna\/api\.mjs/);
 assert.match(sw, /event\.request\.mode === 'navigate'[\s\S]*fetch\(event\.request, \{ cache: 'no-store' \}\)/);
-assert.match(html, /service-worker\.js\?v=170', \{ updateViaCache: 'none' \}/);
-assert.match(html, /show-admin-panel\.js\?v=170/);
-assert.match(html, /show-user-dashboard\.js\?v=170/);
-assert.match(html, /legacy-app\.js\?v=170/);
-assert.match(sw, /legacy-app\.js\?v=170/);
+assert.match(html, /service-worker\.js\?v=171', \{ updateViaCache: 'none' \}/);
+assert.match(html, /show-admin-panel\.js\?v=171/);
+assert.match(html, /show-user-dashboard\.js\?v=171/);
+assert.match(html, /legacy-app\.js\?v=171/);
+assert.match(sw, /legacy-app\.js\?v=171/);
 assert.match(legacyApp, /usuarioAnterior\.esDependiente === usuarioActualizado\.esDependiente/);
-assert.match(html, /navigation\.js\?v=170/);
+assert.match(html, /navigation\.js\?v=171/);
 
 // The UI performs no direct requests and uses only the authenticated dispatcher module.
 assert.match(ui, /from '\.\/api\.mjs'/);
@@ -200,9 +200,10 @@ assert.match(ui, /confirmSettlementDraft/);
 assert.match(ui, /invalidateSettlementPreview/);
 assert.match(ui, /settlementPreviewRequest/);
 assert.match(ui, /pendingCommit/);
-assert.match(ui, /data-settlement-preview/);
-assert.match(ui, /data-settlement-commit/);
-assert.match(ui, /data-settlement-overage-confirm/);
+assert.match(ui, /data-settlement-save/);
+assert.match(ui, /await askSettlementConfirmation\(contact, plan\)/);
+assert.match(ui, /draft\.overageConfirmed = BigInt\(plan\.overage_minor\) > 0n/);
+assert.doesNotMatch(ui, /settlementOverageConfirm|data-settlement-preview|Previsualizar distribución/);
 assert.match(ui, /STALE_PREVIEW/);
 assert.match(ui, /IDEMPOTENCY_CONFLICT/);
 assert.match(ui, /sessionEpoch/);
@@ -327,4 +328,59 @@ assert.match(authenticatedE2EWorkflow, /supabase start/);
 assert.match(authenticatedE2EWorkflow, /supabase db reset/);
 assert.match(authenticatedE2EWorkflow, /supabase stop --no-backup/);
 
-console.log('PASS — FORTUNA V170 legacy history migration, dependent-only CuevaCoin boundaries, modal contact detail, paginated activity history, authenticated API client, owner isolation and settlement contracts.');
+console.log('PASS — FORTUNA V171 legacy history migration, dependent-only CuevaCoin boundaries, modal contact detail, paginated activity history, authenticated API client, owner isolation and settlement contracts.');
+
+ // Exercise the real draft lifecycle with a synthetic contact and no network.
+{
+  const contact = { contact_id: 'sample', display_name: 'Prueba' };
+  const state = { selectedContactId: contact.contact_id, sessionEpoch: 1, settlementPreviewRequest: 0 };
+  const writes = [];
+  let approved = false, prompts = 0, uncertain = false, excess = '0';
+  function draft(flow) {
+    state.settlementDraft = { contactId: contact.contact_id, flow, amount: '15,50', currency: 'CUP', mode: 'fifo' };
+  }
+  const record = (kind) => async (args) => {
+    writes.push({ kind, ...args });
+    if (uncertain) throw { retryable: true };
+  };
+  const context = {
+    state, parseMoneyToMinor, selected: () => contact,
+    detail: { open: true, querySelector: () => null },
+    setStatus() {}, renderContactDetail() {}, loadContacts: async () => true,
+    errorMessage: () => 'error', createIdempotencyKey: () => 'one-key',
+    receiveCash: record('in'), payContact: record('out'),
+    previewSettlement: async () => ({ preview_fingerprint: 'verified', overage_minor: excess }),
+    askSettlementConfirmation: async () => { prompts++; return approved; }
+  };
+  const extract = (a, b) => ui.slice(ui.indexOf(a), ui.indexOf(b, ui.indexOf(a)));
+  const {save,retry} = Function(...Object.keys(context),
+    extract('function settlementPayload(', 'function renderSettlementWorkbench(') +
+    extract('function settlementNotice(', 'function renderContactDetail(') +
+    'return {save:previewSettlementDraft,retry:confirmSettlementDraft};')(...Object.values(context));
+  draft('cash_received');
+  await save();
+  assert.equal(writes.length, 0);
+  assert.equal(state.settlementDraft.amount, '15,50');
+  approved = true;
+  await Promise.all([save(), save()]);
+  assert.equal(prompts, 2);
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].kind, 'in');
+  assert.equal(writes[0].totalAmountMinor, '1550');
+  assert.equal(writes[0].confirmOverage, false);
+  draft('cash_paid');
+  uncertain = true;
+  excess = '500';
+  await save();
+  assert.equal(writes[1].kind, 'out');
+  assert.equal(writes[1].confirmOverage, true);
+  uncertain = false;
+  await retry();
+  assert.deepEqual(writes[1], writes[2]);
+  assert.equal(prompts, 3);
+  draft('cash_paid');
+  const pending = save();
+  state.sessionEpoch++;
+  await pending;
+  assert.equal(writes.length, 3);
+}
