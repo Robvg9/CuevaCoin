@@ -1,0 +1,14 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+const sql=fs.readFileSync(new URL("../supabase/migrations/20261213124500_bc_salary_reservation_lifecycle.sql",import.meta.url),"utf8");
+const edge=fs.readFileSync(new URL("../supabase/functions/bc-payroll-bridge/index.ts",import.meta.url),"utf8");
+assert.match(sql,/auth\.role\(\) IS DISTINCT FROM 'service_role'/);
+assert.match(sql,/pg_advisory_xact_lock/);
+assert.match(sql,/r\.state='APROBADO'/);
+assert.match(sql,/r\.state='RECHAZADO'/);
+assert.match(sql,/prior\.transaccion_id IS NULL/);
+assert.match(sql,/r\.refund_key,'reversal:'/);
+assert.match(edge,/bc7_payroll_prepare_reservation/);
+assert.match(edge,/transitionWithdrawal\(prepared,"APROBAR"\)/);
+assert.match(edge,/transitionWithdrawal\(prepared,"RECHAZAR"\)/);
+console.log("Salary reservation contract checks passed");

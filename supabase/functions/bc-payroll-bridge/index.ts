@@ -106,11 +106,31 @@ async function creditSalary(token: string, salaryId: string): Promise<any> {
     return { ok: true, ...result, battlecruiser: finalized };
   } catch (error) { await setBcRetry(token, "credit", salaryId, String((error as any)?.message || error)); throw error; }
 }
+async function transitionWithdrawal(prepared: any, action: "RESERVAR"|"APROBAR"|"RECHAZAR"): Promise<any> {
+  return ccRequest("/rest/v1/rpc/cc_bc_salary_withdrawal_transition",{
+    p_admin_id:await getCcAdminId(),p_usuario_id:prepared.cc_perfil_id,p_cantidad:prepared.monto,
+    p_motivo:prepared.motivo,p_idempotency_key:prepared.idempotency_key,p_expense_id:prepared.id,p_action:action
+  });
+}
+async function reserveSalary(token: string, expenseId: string): Promise<any> {
+  const user=await bcRequest("/auth/v1/user",token);
+  if(!user?.id)throw new Error("Sesión inválida.");
+  // The RPC validates the creator, current authorized assignment, exact beneficiary and pending expense.
+  const prepared=await bcRequest("/rest/v1/rpc/bc7_payroll_prepare_reservation",token,{p_gasto_id:expenseId});
+  return transitionWithdrawal(prepared,"RESERVAR");
+}
+async function rejectSalary(token: string, expenseId: string, reason: string): Promise<any> {
+  const prepared=await bcRequest("/rest/v1/rpc/bc7_payroll_prepare_rejection",token,{p_gasto_id:expenseId,p_reason:reason});
+  const result=await transitionWithdrawal(prepared,"RECHAZAR");
+  if(result?.estado!=="RECHAZADO")throw new Error("CuevaCoin no confirmó el rechazo.");
+  return result;
+}
 async function withdrawSalary(token: string, expenseId: string): Promise<any> {
   const prepared = await bcRequest("/rest/v1/rpc/bc7_payroll_begin_withdrawal", token, { p_gasto_id: expenseId });
   if (prepared?.ya_aplicado) return { ok: true, ya_aplicado: true, id: expenseId, transaccion_id: prepared.transaccion_id };
   try {
-    const result = await callCcPayroll({ usuarioId: String(prepared.cc_perfil_id), tipo: "RETIRO", cantidad: Number(prepared.monto), motivo: String(prepared.motivo), key: String(prepared.idempotency_key), reference: String(prepared.referencia_externa) });
+    const result = await transitionWithdrawal(prepared,"APROBAR");
+    if(result?.estado!=="APROBADO"||!result?.transaccion_id)throw new Error("CuevaCoin no confirmó el débito.");
     const finalized = await bcRequest("/rest/v1/rpc/bc7_payroll_finish_withdrawal", token, { p_gasto_id: expenseId, p_cc_transaccion_id: result.transaccion_id });
     return { ok: true, ...result, battlecruiser: finalized };
   } catch (error) { await setBcRetry(token, "withdrawal", expenseId, String((error as any)?.message || error)); throw error; }
@@ -125,8 +145,18 @@ Deno.serve(async (req: Request) => {
   let body: any; try { body = await req.json(); } catch (_) { return fail("Solicitud JSON inválida.", 400, origin); }
   if (!body || typeof body.action !== "string") return fail("Acción inválida.", 400, origin);
   try {
+    if(body.action==="reserve_salary"){
+      const id=String(body.expense_id||"");
+      if(!id)return fail("Falta el gasto salarial.",400,origin);
+      return response(200,await reserveSalary(match[1],id),origin);
+    }
     await verifyOwner(match[1]);
     switch (body.action) {
+      case "reject_salary": {
+        const id=String(body.expense_id||""),reason=String(body.reason||"").trim();
+        if(!id||!reason||reason.length>500)return fail("Falta el motivo del rechazo.",400,origin);
+        return response(200,await rejectSalary(match[1],id,reason),origin);
+      }
       case "archive_employee": {
         const id=String(body.bc_usuario_id||"");if(!id)return fail("Falta seleccionar el usuario.",400,origin);
         return response(200,await coordinateArchive(match[1],id,typeof body.motivo==="string"?body.motivo.slice(0,500):null),origin);
