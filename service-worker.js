@@ -6,7 +6,7 @@
 // nunca a caché, para que la app nunca muestre saldos ni movimientos
 // desactualizados.
 
-const CACHE_NAME = 'cuevacoin-shell-v170';
+const CACHE_NAME = 'cuevacoin-shell-v171';
 const SHELL_FILES = [
   '/',
   '/index.html',
@@ -14,15 +14,15 @@ const SHELL_FILES = [
   '/icon.png',
   '/icon-192.png',
   '/badge.png',
-  '/js/finance/fortuna/ui.js?v=170',
-  '/js/finance/orchestration/show-admin-panel.js?v=170',
-  '/js/finance/orchestration/show-user-dashboard.js?v=170',
-  '/js/ui/navigation.js?v=170',
+  '/js/finance/fortuna/ui.js?v=171',
+  '/js/finance/orchestration/show-admin-panel.js?v=171',
+  '/js/finance/orchestration/show-user-dashboard.js?v=171',
+  '/js/ui/navigation.js?v=171',
   '/js/finance/fortuna/preview-domain.mjs',
   '/js/finance/fortuna/api.mjs',
-  '/js/data/profiles.js?v=170',
-  '/js/core/app.js?v=170',
-  '/js/legacy-app.js?v=170'
+  '/js/data/profiles.js?v=171',
+  '/js/core/app.js?v=171',
+  '/js/legacy-app.js?v=171'
 ];
 
 const EXTERNAL_SHELL_FILES = [

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
 import {
   FORTUNA_CURRENCIES,
   MAX_MINOR_UNITS,
@@ -98,21 +99,21 @@ assert.doesNotMatch(html, /fortuna-obligation-due-date/);
 assert.match(html, /aria-live="polite"/);
 assert.match(html, /Por cobrar[\s\S]*Por pagar/);
 assert.match(html, /CUP[\s\S]*USD[\s\S]*EUR/);
-assert.match(html, /ui\.js\?v=170/);
-assert.equal(sw.match(/const CACHE_NAME = 'cuevacoin-shell-v(\d+)'/)?.[1], '170');
-assert.equal(html.match(/const VERSION_FALLBACK = 'V\.(\d+)'/)?.[1], '170');
-assert.equal(app.match(/const VERSION_FALLBACK = 'V\.(\d+)'/)?.[1], '170');
-assert.match(sw, /\/js\/finance\/fortuna\/ui\.js\?v=170/);
+assert.match(html, /ui\.js\?v=171/);
+assert.equal(sw.match(/const CACHE_NAME = 'cuevacoin-shell-v(\d+)'/)?.[1], '171');
+assert.equal(html.match(/const VERSION_FALLBACK = 'V\.(\d+)'/)?.[1], '171');
+assert.equal(app.match(/const VERSION_FALLBACK = 'V\.(\d+)'/)?.[1], '171');
+assert.match(sw, /\/js\/finance\/fortuna\/ui\.js\?v=171/);
 assert.match(sw, /\/js\/finance\/fortuna\/preview-domain\.mjs/);
 assert.match(sw, /\/js\/finance\/fortuna\/api\.mjs/);
 assert.match(sw, /event\.request\.mode === 'navigate'[\s\S]*fetch\(event\.request, \{ cache: 'no-store' \}\)/);
-assert.match(html, /service-worker\.js\?v=170', \{ updateViaCache: 'none' \}/);
-assert.match(html, /show-admin-panel\.js\?v=170/);
-assert.match(html, /show-user-dashboard\.js\?v=170/);
-assert.match(html, /legacy-app\.js\?v=170/);
-assert.match(sw, /legacy-app\.js\?v=170/);
+assert.match(html, /service-worker\.js\?v=171', \{ updateViaCache: 'none' \}/);
+assert.match(html, /show-admin-panel\.js\?v=171/);
+assert.match(html, /show-user-dashboard\.js\?v=171/);
+assert.match(html, /legacy-app\.js\?v=171/);
+assert.match(sw, /legacy-app\.js\?v=171/);
 assert.match(legacyApp, /usuarioAnterior\.esDependiente === usuarioActualizado\.esDependiente/);
-assert.match(html, /navigation\.js\?v=170/);
+assert.match(html, /navigation\.js\?v=171/);
 
 // The UI performs no direct requests and uses only the authenticated dispatcher module.
 assert.match(ui, /from '\.\/api\.mjs'/);
@@ -200,9 +201,59 @@ assert.match(ui, /confirmSettlementDraft/);
 assert.match(ui, /invalidateSettlementPreview/);
 assert.match(ui, /settlementPreviewRequest/);
 assert.match(ui, /pendingCommit/);
-assert.match(ui, /data-settlement-preview/);
+assert.doesNotMatch(ui, /data-settlement-preview/);
 assert.match(ui, /data-settlement-commit/);
-assert.match(ui, /data-settlement-overage-confirm/);
+assert.doesNotMatch(ui, /data-settlement-overage-confirm/);
+const simpleConfirm = ui.slice(ui.indexOf('async function confirmSettlementDraft'), ui.indexOf('function renderContactDetail'));
+assert.match(simpleConfirm, /await previewSettlementDraft\(\)/);
+assert.match(simpleConfirm, /if \(!window\.confirm\(lines\.join/);
+assert.ok(simpleConfirm.indexOf('await previewSettlementDraft()') < simpleConfirm.indexOf('window.confirm('));
+assert.ok(simpleConfirm.indexOf('window.confirm(') < simpleConfirm.indexOf('idempotencyKey: createIdempotencyKey()'));
+assert.match(simpleConfirm, /confirmOverage: overage > 0n && draft.overageConfirmed/);
+
+// Exercise the real settlement controller with mocked server calls (no live money).
+async function exerciseSimpleSettlement({ flow = 'cash_received', overage = '500', accepted = true, uncertain = false, previewError = false, stale = false } = {}) {
+  const draft = { contactId: 'contact-1', flow, mode: 'fifo', amount: '10', previewLoading: false, commitBusy: false, pendingCommit: null };
+  const payload = { contactId: draft.contactId, flow, mode: 'fifo', currency: 'CUP', totalAmountMinor: '1000', requestedAllocations: [] };
+  const plan = { total_amount_minor: '1000', currency: 'CUP', allocated_minor: String(1000 - Number(overage)), overage_minor: overage,
+    overage_direction: flow === 'cash_received' ? 'payable' : 'receivable', preview_fingerprint: 'fingerprint', allocations: [] };
+  const state = { settlementDraft: draft, selectedContactId: draft.contactId, selectedObligations: [], sessionEpoch: 1, settlementPreviewRequest: 0 };
+  const events = [], commits = [];
+  let fail = uncertain;
+  const context = {
+    state, settlementPayload: () => payload, renderContactDetail() {}, setStatus() {}, errorMessage: e => e.message,
+    selected: () => ({ display_name: 'Persona de prueba' }), formatMinorAmount,
+    previewSettlement: async () => { events.push('preview'); if (previewError) throw Error('network'); if (stale) state.sessionEpoch++; return plan; },
+    window: { confirm: message => { events.push('confirm'); assert.ok(message.includes('Persona de prueba')); if (overage !== '0') assert.ok(message.includes(flow === 'cash_received' ? 'Nueva deuda que tú le debes' : 'Nueva deuda que te debe')); return accepted; } },
+    createIdempotencyKey: () => 'same-key',
+    receiveCash: async args => { events.push('received'); commits.push(args); if (fail) { fail = false; throw { retryable: true }; } },
+    payContact: async args => { events.push('paid'); commits.push(args); },
+    loadContacts: async () => true, loadSelectedObligations: async () => true,
+  };
+  const controller = ui.slice(ui.indexOf('  function invalidateSettlementPreview'), ui.indexOf('  function renderContactDetail'));
+  const run = () => runInNewContext(controller + '\nconfirmSettlementDraft();', context);
+  await run();
+  if (uncertain) { assert.equal(draft.pendingCommit.uncertain, true); await run(); assert.deepEqual(commits[0], commits[1]); }
+  return { events, commits };
+}
+for (const [options, expected] of [
+  [{}, ['preview', 'confirm', 'received']],
+  [{ flow: 'cash_paid', overage: '1000' }, ['preview', 'confirm', 'paid']],
+  [{ overage: '0' }, ['preview', 'confirm', 'received']],
+  [{ accepted: false }, ['preview', 'confirm']],
+  [{ previewError: true }, ['preview']],
+  [{ stale: true }, ['preview']],
+  [{ uncertain: true }, ['preview', 'confirm', 'received', 'received']],
+]) {
+  const result = await exerciseSimpleSettlement(options);
+  assert.deepEqual(result.events, expected);
+  for (const args of result.commits) {
+    assert.equal(args.confirmOverage, options.overage !== '0');
+    assert.equal(args.previewFingerprint, 'fingerprint');
+    assert.equal(args.idempotencyKey, 'same-key');
+  }
+}
+
 assert.match(ui, /STALE_PREVIEW/);
 assert.match(ui, /IDEMPOTENCY_CONFLICT/);
 assert.match(ui, /sessionEpoch/);
@@ -327,4 +378,4 @@ assert.match(authenticatedE2EWorkflow, /supabase start/);
 assert.match(authenticatedE2EWorkflow, /supabase db reset/);
 assert.match(authenticatedE2EWorkflow, /supabase stop --no-backup/);
 
-console.log('PASS — FORTUNA V170 legacy history migration, dependent-only CuevaCoin boundaries, modal contact detail, paginated activity history, authenticated API client, owner isolation and settlement contracts.');
+console.log('PASS — FORTUNA V171 simplified settlement, legacy history migration, dependent-only CuevaCoin boundaries, modal contact detail, paginated activity history, authenticated API client, owner isolation and settlement contracts.');
