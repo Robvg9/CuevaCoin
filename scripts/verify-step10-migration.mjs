@@ -118,7 +118,7 @@ const ledgerManifest = JSON.parse(readFileSync('docs/evidence/revision-6/SUPABAS
 const migrationFiles = readdirSync('supabase/migrations').filter(name => name.length > 18 && [...name.slice(0, 14)].every(ch => ch >= '0' && ch <= '9') && name[14] === '_' && name.endsWith('.sql')).sort();
 assert.equal(ledgerManifest.baseline_ledger_count, 65, 'Recovered LIVE baseline must remain 65 versions');
 assert.equal(ledgerManifest.recovered.length, 58, 'Exactly 58 historical sources must retain provenance hashes');
-assert.equal((ledgerManifest.forward_migrations || []).length, 9, 'Expected nine applied forward migrations including the verified payroll bridge');
+assert.equal((ledgerManifest.forward_migrations || []).length, 10, 'Expected ten applied forward migrations including verified payroll and salary reservation');
 const fortunaForward = (ledgerManifest.forward_migrations || []).find(entry =>
   entry.file === '20261122173537_fortuna_v1_private_ledger_and_owner_api.sql',
 );
@@ -340,6 +340,15 @@ const payrollSource=readFileSync('supabase/migrations/'+payrollBridge.file,'utf8
 assert.equal(payrollSource.length,payrollBridge.hosted_statement_characters);
 assert.equal(createHash('md5').update(payrollSource,'utf8').digest('hex'),payrollBridge.hosted_statement_md5);
 console.log('PASS — payroll bridge LIVE source verified with only final newline difference');
+const salaryReservation = (ledgerManifest.forward_migrations || []).find(f => f.file === '20261213124500_bc_salary_reservation_lifecycle.sql');
+assert.ok(salaryReservation);
+assert.equal(salaryReservation.live_version, '20261213140838');
+assert.equal(salaryReservation.applied_to_live, true);
+assert.equal(salaryReservation.execution_status, 'applied_live_exact_sql');
+const salaryReservationSource = readFileSync('supabase/migrations/' + salaryReservation.file, 'utf8').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+assert.equal(salaryReservationSource.length, salaryReservation.hosted_statement_characters);
+assert.equal(createHash('md5').update(salaryReservationSource, 'utf8').digest('hex'), salaryReservation.hosted_statement_md5);
+console.log('PASS - salary reservation source matches verified LIVE statement');
 // A reviewed forward candidate must remain distinct from the verified LIVE ledger.
 for (const pending of ledgerManifest.pending_forward_migrations || []) {
   assert.equal(pending.applied_to_live,false);

@@ -77,7 +77,8 @@
     "20261123221127_fortuna_dependent_classification.sql",
     "20261123233558_fortuna_cuevacoin_history_migration.sql",
     "20261126161000_battlecruiser_payroll_bridge.sql",
-    "20261209221500_bc533_employee_archive_bridge.sql"
+    "20261209221500_bc533_employee_archive_bridge.sql",
+    "20261213124500_bc_salary_reservation_lifecycle.sql"
   ],
   "recovered": [
     {
@@ -465,6 +466,18 @@
       "source_md5": "ba59d31440b6594393fd87cecc471779",
       "verified_on": "2026-12-09",
       "note": "Read-only registry comparison: statements[1] = rtrim(repository SQL, CR/LF); do not replay existing LIVE migration."
+    },
+    {
+      "file": "20261213124500_bc_salary_reservation_lifecycle.sql",
+      "live_version": "20261213140838",
+      "live_name": "bc_salary_reservation_lifecycle",
+      "applied_to_live": true,
+      "execution_status": "applied_live_exact_sql",
+      "repository_blob_sha": "81d236025d626f002ffd729dc7b6dfdb7c6db011",
+      "hosted_statement_characters": 6287,
+      "hosted_statement_md5": "481e3a1f21d56dddf628c335e46ace7b",
+      "verified_on": "2026-12-13",
+      "note": "Read-only comparison of hosted statement to normalized repository SQL; do not replay."
     }
   ],
   "pending_forward_migrations": [
