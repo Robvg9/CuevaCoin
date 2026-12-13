@@ -79,7 +79,11 @@ function inicializarFortuna() {
     if (text !== undefined) element.textContent = String(text);
     return element;
   };
-  const setStatus = (message) => { status.textContent = message; };
+  const setStatus = (message) => {
+    status.textContent = message;
+    const inline = detail.querySelector('[data-settlement-status]');
+    if (inline) inline.textContent = message;
+  };
   const selected = () => state.contacts.find((item) => item.contact_id === state.selectedContactId) ?? null;
   const closeDialog = (dialog) => { if (dialog.open) dialog.close(); };
   const openDialog = (dialog, focusId) => {
@@ -257,10 +261,10 @@ function inicializarFortuna() {
 
   function renderSettlementWorkbench(contact) {
     const draft = ensureSettlementDraft(contact);
-    const locked = draft.commitBusy || Boolean(draft.pendingCommit);
+    const locked = draft.previewLoading || draft.commitBusy || Boolean(draft.pendingCommit);
     const panel = el('section', 'fortuna-settlement-workbench');
     panel.append(el('h4', '', 'Registrar liquidación'));
-    panel.append(el('p', 'fortuna-dialog-note', 'Primero se consulta al servidor cómo se aplicaría el dinero. No se registra nada hasta que confirmes por separado.'));
+    panel.append(el('p', 'fortuna-dialog-note', 'Indica el movimiento y el importe. Confirma una sola vez.'));
 
     const fields = el('div', 'fortuna-contact-position');
     const flowField = el('label', 'fortuna-form-field');
@@ -314,84 +318,35 @@ function inicializarFortuna() {
     amount.dataset.settlementField = 'amount';
     amount.disabled = locked;
     amountField.append(amount);
-    fields.append(flowField, currencyField, modeField, amountField);
+    fields.append(flowField, amountField, currencyField);
     panel.append(fields);
 
     const manualList = el('div', 'fortuna-obligation-list');
     manualList.dataset.settlementManualList = 'true';
     manualList.hidden = draft.mode !== 'manual';
     renderManualSettlementAllocations(manualList, draft, locked);
-    panel.append(manualList);
+    const advanced = el('details');
+    advanced.open = draft.mode === 'manual';
+    advanced.append(el('summary', '', 'Opciones avanzadas'), modeField, manualList);
+    panel.append(advanced);
 
     const actions = el('div', 'fortuna-dialog-actions');
-    const previewButton = el('button', 'btn btn-secondary',
-      draft.previewLoading ? 'Calculando distribución…' : 'Previsualizar distribución');
-    previewButton.type = 'button';
-    previewButton.dataset.settlementPreview = 'true';
-    previewButton.disabled = locked || draft.previewLoading;
-    actions.append(previewButton);
-    panel.append(actions);
-
-    const result = el('section', 'fortuna-detail-totals');
-    result.dataset.settlementPreviewResult = 'true';
-    result.setAttribute('aria-live', 'polite');
-    if (!draft.preview) {
-      result.append(el('p', '', 'La vista previa aparecerá aquí. Los cambios en contacto, moneda, dirección, modo, importe o asignaciones la invalidan.'));
-    } else {
-      const preview = draft.preview;
-      const summary = el('div', 'fortuna-detail-total');
-      summary.append(el('strong', '', 'Importe: ' + formatMinorAmount(preview.total_amount_minor) + ' ' + preview.currency));
-      summary.append(el('span', '', 'Asignado a obligaciones: ' + formatMinorAmount(preview.allocated_minor) + ' ' + preview.currency));
-      summary.append(el('span', '', 'Exceso: ' + formatMinorAmount(preview.overage_minor) + ' ' + preview.currency));
-      result.append(summary);
-      result.append(el('small', '', preview.flow === 'cash_received' ? 'Dirección: dinero recibido' : 'Dirección: dinero pagado'));
-      result.append(el('h5', '', 'Asignaciones calculadas por el servidor'));
-      if (preview.allocations.length) {
-        const rows = el('div', 'fortuna-obligation-list');
-        for (const allocation of preview.allocations) {
-          const obligation = state.selectedObligations.find((item) => item.obligation_id === allocation.obligation_id);
-          const row = el('article', 'fortuna-obligation-row');
-          row.append(el('strong', '', obligation?.description || ('Obligación ' + allocation.obligation_id.slice(0, 8))));
-          row.append(el('span', '', formatMinorAmount(allocation.amount_minor) + ' ' + preview.currency));
-          rows.append(row);
-        }
-        result.append(rows);
-      } else {
-        result.append(el('p', '', 'No se asignará dinero a obligaciones existentes.'));
-      }
-      if (BigInt(preview.overage_minor) > 0n) {
-        const overageDirection = preview.overage_direction === 'payable'
-          ? 'quedará como una nueva obligación que tú le debes a esta persona'
-          : 'quedará como una nueva obligación que esta persona te debe';
-        result.append(el('p', 'fortuna-server-note', 'Exceso: ' + overageDirection + '.'));
-        const confirmation = el('label', 'fortuna-server-note fortuna-settlement-confirmation');
-        const checkbox = el('input');
-        checkbox.type = 'checkbox';
-        checkbox.checked = draft.overageConfirmed;
-        checkbox.dataset.settlementOverageConfirm = 'true';
-        checkbox.disabled = locked;
-        checkbox.style.width = 'auto';
-        checkbox.style.minHeight = 'auto';
-        confirmation.append(checkbox, el('span', '', 'Confirmo expresamente la creación de esa obligación por el exceso de '
-          + formatMinorAmount(preview.overage_minor) + ' ' + preview.currency + '.'));
-        result.append(confirmation);
-      }
-      result.append(el('small', '', 'Vista previa verificada por el servidor. Identificador de revisión: ' + preview.preview_fingerprint.slice(0, 12) + '…'));
-    }
-    panel.append(result);
-
-    const commitActions = el('div', 'fortuna-dialog-actions');
-    const overage = draft.preview ? BigInt(draft.preview.overage_minor) : 0n;
-    const canCommit = Boolean(draft.preview && !draft.previewLoading && !draft.commitBusy
-      && (!draft.pendingCommit ? (overage === 0n || draft.overageConfirmed) : true));
     const commitButton = el('button', 'btn btn-primary',
-      draft.pendingCommit?.uncertain ? 'Reintentar la misma confirmación' : 'Confirmar liquidación');
+      draft.pendingCommit?.uncertain ? 'Reintentar la misma confirmación'
+        : draft.previewLoading ? 'Comprobando importe...'
+          : draft.commitBusy ? 'Registrando...' : 'Registrar movimiento');
     commitButton.type = 'button';
     commitButton.dataset.settlementCommit = 'true';
-    commitButton.disabled = locked ? !draft.pendingCommit?.uncertain : !canCommit;
-    commitActions.append(commitButton);
-    panel.append(commitActions);
-    if (locked) {
+    commitButton.disabled = draft.previewLoading || draft.commitBusy
+      || Boolean(draft.pendingCommit && !draft.pendingCommit.uncertain)
+      || (state.loadingObligations && !draft.pendingCommit);
+    actions.append(commitButton);
+    panel.append(actions);
+    const inlineStatus = el('p', 'fortuna-dialog-note', status.textContent);
+    inlineStatus.dataset.settlementStatus = 'true';
+    inlineStatus.setAttribute('role', 'status');
+    panel.append(inlineStatus);
+    if (draft.commitBusy || draft.pendingCommit) {
       panel.append(el('p', 'fortuna-server-note', draft.pendingCommit?.uncertain
         ? 'Respuesta incierta: se conserva exactamente el mismo importe, reparto, fingerprint y clave idempotente. No cambies de contacto ni abras otra liquidación; reintenta esta confirmación.'
         : 'Confirmación en curso. No cierres ni cambies los datos.'));
@@ -406,14 +361,6 @@ function inicializarFortuna() {
     draft.previewKey = null;
     draft.previewLoading = false;
     draft.overageConfirmed = false;
-    const result = detail.querySelector('[data-settlement-preview-result]');
-    if (result) {
-      result.replaceChildren(el('p', '', 'La vista previa quedó invalidada por un cambio. Genera y revisa un plan nuevo antes de confirmar.'));
-    }
-    const confirmation = detail.querySelector('[data-settlement-overage-confirm]');
-    if (confirmation) confirmation.checked = false;
-    const commit = detail.querySelector('[data-settlement-commit]');
-    if (commit) commit.disabled = true;
   }
 
   async function previewSettlementDraft() {
@@ -441,7 +388,7 @@ function inicializarFortuna() {
         || JSON.stringify(settlementPayload(draft)) !== payloadKey) return;
       draft.preview = plan;
       draft.previewKey = payloadKey;
-      setStatus('Vista previa calculada por el servidor. Revisa las asignaciones y el posible exceso.');
+      return plan;
     } catch (error) {
       if (epoch !== state.sessionEpoch || request !== state.settlementPreviewRequest || state.settlementDraft !== draft) return;
       setStatus(errorMessage(error));
@@ -455,7 +402,7 @@ function inicializarFortuna() {
 
   async function confirmSettlementDraft() {
     const draft = state.settlementDraft;
-    if (!draft || draft.commitBusy) return;
+    if (!draft || draft.commitBusy || draft.previewLoading || (state.loadingObligations && !draft.pendingCommit)) return;
     let pending = draft.pendingCommit;
     if (!pending) {
       let payload;
@@ -465,17 +412,34 @@ function inicializarFortuna() {
         setStatus(errorMessage(error));
         return;
       }
-      if (!draft.preview || draft.previewKey !== JSON.stringify(payload)) {
-        setStatus('La vista previa no corresponde a los datos actuales. Calcula y revisa un plan nuevo.');
+      // The server preview remains mandatory but is no longer a separate user step.
+      const plan = await previewSettlementDraft();
+      if (!plan || state.settlementDraft !== draft || draft.contactId !== state.selectedContactId
+        || draft.preview !== plan || draft.previewKey !== JSON.stringify(payload)) return;
+      const overage = BigInt(plan.overage_minor);
+      const contact = selected();
+      const movement = payload.flow === 'cash_received' ? 'Recibiste de ' : 'Le entregaste a ';
+      const amount = formatMinorAmount(plan.total_amount_minor) + ' ' + plan.currency;
+      const lines = ['¿Estás seguro de registrar este movimiento?',
+        movement + contact.display_name + ': ' + amount,
+        'Aplicado a deudas existentes: ' + formatMinorAmount(plan.allocated_minor) + ' ' + plan.currency];
+      if (draft.mode === 'manual') {
+        for (const allocation of plan.allocations) {
+          const obligation = state.selectedObligations.find((item) => item.obligation_id === allocation.obligation_id);
+          lines.push((obligation?.description || allocation.obligation_id) + ': '
+            + formatMinorAmount(allocation.amount_minor) + ' ' + plan.currency);
+        }
+      }
+      if (overage > 0n) {
+        lines.push((plan.overage_direction === 'payable' ? 'Nueva deuda que tú le debes: ' : 'Nueva deuda que te debe: ')
+          + formatMinorAmount(plan.overage_minor) + ' ' + plan.currency);
+      }
+      if (!window.confirm(lines.join('\n'))) {
         invalidateSettlementPreview(draft);
         renderContactDetail();
         return;
       }
-      const overage = BigInt(draft.preview.overage_minor);
-      if (overage > 0n && !draft.overageConfirmed) {
-        setStatus('Debes confirmar expresamente la obligación que se creará por el exceso.');
-        return;
-      }
+      draft.overageConfirmed = overage > 0n;
       pending = {
         payload,
         previewFingerprint: draft.preview.preview_fingerprint,
@@ -514,7 +478,7 @@ function inicializarFortuna() {
         draft.preview = null;
         draft.previewKey = null;
         draft.overageConfirmed = false;
-        setStatus('El saldo cambió después de la vista previa. Se descartó el plan; consulta de nuevo y revisa la nueva distribución.');
+        setStatus('El saldo cambió después de la vista previa. Se descartó el plan; pulsa Registrar movimiento para comprobarlo de nuevo.');
         await loadSelectedObligations();
       } else if (code === 'IDEMPOTENCY_CONFLICT') {
         draft.pendingCommit = null;
@@ -597,6 +561,12 @@ function inicializarFortuna() {
       detail.append(el('p', '', 'Este contacto no tiene obligaciones abiertas.'));
     }
 
+    const settlementDetails = el('details', 'fortuna-settlement-details');
+    settlementDetails.open = true;
+    const settlementSummary = el('summary', '', '💸 Registrar liquidación');
+    settlementDetails.append(settlementSummary, renderSettlementWorkbench(contact));
+    detail.append(settlementDetails);
+
     const add = el('button', 'btn btn-primary', '＋ Nueva obligación');
     add.type = 'button';
     add.dataset.addObligation = 'true';
@@ -621,10 +591,6 @@ function inicializarFortuna() {
     } else {
       detail.append(el('p', '', 'No hay obligaciones pendientes para este contacto.'));
     }
-    const settlementDetails = el('details', 'fortuna-settlement-details');
-    const settlementSummary = el('summary', '', '💸 Registrar liquidación');
-    settlementDetails.append(settlementSummary, renderSettlementWorkbench(contact));
-    detail.append(settlementDetails);
     byId('fortuna-new-obligation-btn').disabled = false;
   }
 
@@ -1387,7 +1353,6 @@ function inicializarFortuna() {
       renderActivity();
     }
     if (event.target.closest('[data-add-obligation]')) openNewObligation();
-    if (event.target.closest('[data-settlement-preview]')) void previewSettlementDraft();
     if (event.target.closest('[data-settlement-commit]')) void confirmSettlementDraft();
   });
 
@@ -1409,7 +1374,7 @@ function inicializarFortuna() {
   detail.addEventListener('input', (event) => {
     const target = event.target;
     const draft = state.settlementDraft;
-    if (!draft || draft.pendingCommit) return;
+    if (!draft || draft.pendingCommit || draft.previewLoading) return;
     if (target.dataset.settlementField === 'amount') {
       draft.amount = target.value;
       invalidateSettlementPreview(draft);
@@ -1422,14 +1387,7 @@ function inicializarFortuna() {
   detail.addEventListener('change', (event) => {
     const target = event.target;
     const draft = state.settlementDraft;
-    if (!draft) return;
-    if (target.dataset.settlementOverageConfirm && !draft.pendingCommit) {
-      draft.overageConfirmed = target.checked;
-      const commit = detail.querySelector('[data-settlement-commit]');
-      if (commit) commit.disabled = !(draft.preview && !draft.commitBusy
-        && (BigInt(draft.preview.overage_minor) === 0n || draft.overageConfirmed));
-      return;
-    }
+    if (!draft || draft.previewLoading) return;
     if (target.dataset.settlementField && !draft.pendingCommit) {
       const field = target.dataset.settlementField;
       if (['flow', 'currency', 'mode'].includes(field)) {
