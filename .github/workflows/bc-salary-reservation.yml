@@ -1,0 +1,42 @@
+name: CuevaCoin BattleCruiser salary reservation contract
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'supabase/migrations/20261213124500_bc_salary_reservation_lifecycle.sql'
+      - 'supabase/functions/bc-payroll-bridge/**'
+      - 'supabase/tests/bc_salary_reservation_*.sql'
+      - 'scripts/verify-bc-salary-reservation.mjs'
+      - '.github/workflows/bc-salary-reservation.yml'
+permissions:
+  contents: read
+jobs:
+  disposable-wallet:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: synthetic-test-only
+          POSTGRES_DB: salary_test
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: synthetic-test-only
+      PGDATABASE: salary_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check static contract
+        run: node scripts/verify-bc-salary-reservation.mjs
+      - name: Exercise real salary RPCs on isolated synthetic balances
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -f supabase/tests/bc_salary_reservation_fixture.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261126161000_battlecruiser_payroll_bridge.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261213124500_bc_salary_reservation_lifecycle.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/tests/bc_salary_reservation_contract.sql

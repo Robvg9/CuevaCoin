@@ -1,0 +1,34 @@
+BEGIN;
+DO $test$
+DECLARE a uuid:=gen_random_uuid(); b uuid:=gen_random_uuid(); payer uuid:=gen_random_uuid(); exp1 uuid:=gen_random_uuid(); exp2 uuid:=gen_random_uuid(); exp3 uuid:=gen_random_uuid(); exp4 uuid:=gen_random_uuid(); k1 uuid:=gen_random_uuid(); k2 uuid:=gen_random_uuid(); k3 uuid:=gen_random_uuid(); k4 uuid:=gen_random_uuid(); v jsonb; debit uuid; refund uuid; failed boolean;
+BEGIN
+ INSERT INTO public.perfiles VALUES(a,true,false,'activo',0,'QA Owner','owner'),(b,false,true,'activo',1000,'QA Beneficiary','beneficiary'),(payer,false,true,'activo',750,'QA Payer','payer');
+ IF has_function_privilege('authenticated','public.cc_bc_salary_withdrawal_transition(uuid,uuid,numeric,text,uuid,uuid,text)','EXECUTE') THEN RAISE EXCEPTION 'Client can operate wallet'; END IF;
+ PERFORM set_config('request.jwt.claim.role','authenticated',true);
+ failed:=false;BEGIN PERFORM public.cc_bc_salary_withdrawal_transition(a,b,200,'QA expense',k1,exp1,'RESERVAR'); EXCEPTION WHEN insufficient_privilege THEN failed:=true;END;
+ IF NOT failed THEN RAISE EXCEPTION 'client debit accepted';END IF;
+ PERFORM set_config('request.jwt.claim.role','service_role',true);
+ v:=public.cc_bc_salary_withdrawal_transition(a,b,200,'QA expense',k1,exp1,'RESERVAR');debit:=(v->>'transaccion_id')::uuid;
+ IF debit IS NULL OR v->>'estado'<>'RESERVADO' OR (SELECT saldo FROM public.perfiles WHERE id=b)<>800 OR (SELECT saldo FROM public.perfiles WHERE id=payer)<>750 THEN RAISE EXCEPTION 'wrong beneficiary or reservation balance';END IF;
+ v:=public.cc_bc_salary_withdrawal_transition(a,b,200,'QA expense',k1,exp1,'RESERVAR');
+ IF (v->>'transaccion_id')::uuid<>debit OR (SELECT saldo FROM public.perfiles WHERE id=b)<>800 THEN RAISE EXCEPTION 'duplicate debit';END IF;
+ failed:=false;BEGIN PERFORM public.cc_bc_salary_withdrawal_transition(a,payer,200,'QA expense',k1,exp1,'RESERVAR'); EXCEPTION WHEN unique_violation THEN failed:=true;END;
+ IF NOT failed THEN RAISE EXCEPTION 'beneficiary substitution';END IF;
+ v:=public.cc_bc_salary_withdrawal_transition(a,b,200,'QA expense',k1,exp1,'APROBAR');
+ IF v->>'estado'<>'APROBADO' OR (v->>'transaccion_id')::uuid<>debit OR (SELECT saldo FROM public.perfiles WHERE id=b)<>800 THEN RAISE EXCEPTION 'approval charged twice';END IF;
+ failed:=false;BEGIN PERFORM public.cc_bc_salary_withdrawal_transition(a,b,200,'QA expense',k1,exp1,'RECHAZAR'); EXCEPTION WHEN check_violation THEN failed:=true;END;
+ IF NOT failed THEN RAISE EXCEPTION 'approved debit could be refunded';END IF;
+ PERFORM public.cc_bc_salary_withdrawal_transition(a,b,100,'QA refund',k2,exp2,'RESERVAR');
+ v:=public.cc_bc_salary_withdrawal_transition(a,b,100,'QA refund',k2,exp2,'RECHAZAR');refund:=(v->>'refund_tx')::uuid;
+ IF refund IS NULL OR (SELECT saldo FROM public.perfiles WHERE id=b)<>800 THEN RAISE EXCEPTION 'refund missing';END IF;
+ v:=public.cc_bc_salary_withdrawal_transition(a,b,100,'QA refund',k2,exp2,'RECHAZAR');
+ IF (v->>'refund_tx')::uuid<>refund OR (SELECT saldo FROM public.perfiles WHERE id=b)<>800 THEN RAISE EXCEPTION 'duplicate refund';END IF;
+ failed:=false;BEGIN PERFORM public.cc_bc_salary_withdrawal_transition(a,b,100,'QA refund',k2,exp2,'RESERVAR');EXCEPTION WHEN check_violation THEN failed:=true;END;
+ IF NOT failed THEN RAISE EXCEPTION 'rejected expense could be debited again';END IF;
+ v:=public.cc_bc_salary_withdrawal_transition(a,b,50,'QA no debit',k3,exp3,'RECHAZAR');
+ IF v->>'refund_tx' IS NOT NULL OR (SELECT saldo FROM public.perfiles WHERE id=b)<>800 THEN RAISE EXCEPTION 'refund without debit';END IF;
+ failed:=false;BEGIN PERFORM public.cc_bc_salary_withdrawal_transition(a,b,900,'QA insufficient',k4,exp4,'RESERVAR');EXCEPTION WHEN check_violation THEN failed:=true;END;
+ IF NOT failed OR (SELECT saldo FROM public.perfiles WHERE id=b)<>800 OR (SELECT count(*) FROM public.transacciones WHERE usuario_id=b)<>3 THEN RAISE EXCEPTION 'insufficient funds or ledger error';END IF;
+ RAISE NOTICE 'PASS synthetic beneficiary-only debit, replay, approval, refund, cancellation and insufficient balance';
+END $test$;
+ROLLBACK;
