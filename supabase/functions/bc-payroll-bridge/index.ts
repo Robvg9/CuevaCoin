@@ -121,6 +121,7 @@ async function reserveSalary(token: string, expenseId: string): Promise<any> {
 }
 async function rejectSalary(token: string, expenseId: string, reason: string): Promise<any> {
   const prepared=await bcRequest("/rest/v1/rpc/bc7_payroll_prepare_rejection",token,{p_gasto_id:expenseId,p_reason:reason});
+  if(prepared?.already_rejected)return {...prepared,estado:"RECHAZADO"};
   const result=await transitionWithdrawal(prepared,"RECHAZAR");
   if(result?.estado!=="RECHAZADO")throw new Error("CuevaCoin no confirmó el rechazo.");
   return result;
