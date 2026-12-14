@@ -25,13 +25,14 @@ function _client() {
 // ============================================
 // BADGE (campanita + punto rojo)
 // ============================================
+let badgeRequest = 0;
 export async function actualizarBadgeNotificaciones(usuarioId) {
     if (!usuarioId) {
         console.warn('[NOTIF-DEBUG] actualizarBadgeNotificaciones llamado sin usuarioId');
         return;
     }
 
-    console.log(`[NOTIF-DEBUG] Actualizando badge para usuario ${usuarioId}`);
+    const request = ++badgeRequest;
 
     const { count, error } = await _client()
         .from('notificaciones')
@@ -39,14 +40,13 @@ export async function actualizarBadgeNotificaciones(usuarioId) {
         .eq('usuario_id', usuarioId)
         .eq('leida', false);
 
+    if (request !== badgeRequest) return;
     if (error) {
-        console.error('[NOTIF-DEBUG] Error revisando notificaciones sin leer:', error);
-        console.error('[NOTIF-DEBUG] Detalles:', JSON.stringify(error, null, 2));
+        console.error('[CuevaCoin] Error revisando notificaciones sin leer:', error.code);
         return;
     }
 
     const hayNuevas = (count || 0) > 0;
-    console.log(`[NOTIF-DEBUG] Notificaciones sin leer: ${count}, hayNuevas: ${hayNuevas}`);
 
     const dotBell = document.getElementById('notif-dot-bell');
     if (dotBell) dotBell.classList.toggle('hidden', !hayNuevas);
@@ -72,6 +72,29 @@ export function suscribirRealtimeNotificaciones(usuarioId) {
     }
 
     let retryTimer = null;
+    // Keep event-specific effects immediate. Recheck the badge once after a
+    // burst so inserts committed during the first read are reflected too.
+    let readingBadge = false;
+    let badgeDirty = false;
+    async function refreshRealtimeBadge() {
+        if (readingBadge) {
+            badgeDirty = true;
+            return;
+        }
+        readingBadge = true;
+        try {
+            do {
+                badgeDirty = false;
+                try {
+                    await actualizarBadgeNotificaciones(usuarioId);
+                } catch {
+                    console.warn('[CuevaCoin] No se pudo actualizar el indicador de notificaciones');
+                }
+            } while (badgeDirty && window.notifRealtimeChannel === channel);
+        } finally {
+            readingBadge = false;
+        }
+    }
     const channel = client
         .channel(`notificaciones-${usuarioId}`)
         .on('postgres_changes', {
@@ -81,7 +104,7 @@ export function suscribirRealtimeNotificaciones(usuarioId) {
             filter: `usuario_id=eq.${usuarioId}`,
         }, (payload) => {
             if (window.notifRealtimeChannel !== channel) return;
-            actualizarBadgeNotificaciones(usuarioId);
+            void refreshRealtimeBadge();
             if (payload?.new?.tipo_evento === 'recuperacion_cuenta') {
                 try {
                     const actual = JSON.parse(sessionStorage.getItem('cuevacoin_usuario_actual') || 'null');

@@ -21,7 +21,7 @@ const SHELL_FILES = [
   '/js/finance/fortuna/preview-domain.mjs',
   '/js/finance/fortuna/api.mjs',
   '/js/data/profiles.js?v=171',
-  '/js/data/notifications.js?v=171-perf1',
+  '/js/data/notifications.js?v=171-perf2',
   '/js/core/app.js?v=171',
   '/js/legacy-app.js?v=171'
 ];
