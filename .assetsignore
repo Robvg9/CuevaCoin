@@ -2,6 +2,7 @@
 # Patterns use .gitignore-style matching, as documented for Wrangler.
 
 .git/
+.gitattributes
 .git/**
 .wrangler/
 .wrangler/**

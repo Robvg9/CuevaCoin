@@ -3,6 +3,8 @@ on:
   pull_request:
     branches: [main]
     paths:
+      - ".gitattributes"
+      - ".assetsignore"
       - "index.html"
       - "service-worker.js"
       - "js/data/notifications.js"
@@ -11,6 +13,21 @@ on:
 permissions:
   contents: read
 jobs:
+  release-bytes:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Confirm Windows checkout preserves release bytes
+        shell: pwsh
+        run: |
+          foreach ($path in 'index.html','service-worker.js','js/core/app.js','js/data/notifications.js') {
+            $committed = git rev-parse "HEAD:$path"
+            $actual = git hash-object --no-filters -- $path
+            if (!$committed -or $actual -ne $committed) { throw "Checkout changed $path" }
+          }
   shell:
     runs-on: ubuntu-latest
     timeout-minutes: 8
