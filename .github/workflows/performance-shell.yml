@@ -1,0 +1,33 @@
+name: Compare CuevaCoin public shell
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "index.html"
+      - "service-worker.js"
+      - "js/data/notifications.js"
+      - "dev/maximum-performance-browser.mjs"
+      - ".github/workflows/performance-shell.yml"
+permissions:
+  contents: read
+jobs:
+  shell:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          path: candidate
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+          path: baseline
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install isolated test client
+        run: npm install --no-save --ignore-scripts --no-audit --no-fund playwright-core@1.56.1
+      - name: Compare cold and warm public login, then check offline shell
+        run: node candidate/dev/maximum-performance-browser.mjs

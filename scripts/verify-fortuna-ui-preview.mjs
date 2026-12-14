@@ -58,6 +58,11 @@ assert.match(adminPanel, /cuevacoin_admin_last_section/);
 assert.match(navigation, /cuevacoin_admin_last_section/);
 assert.match(userPanel, /resetFortunaPreviewDrafts/);
 assert.match(logout, /resetFortunaPreviewDrafts/);
+const signOutAt = logout.indexOf('await window.supabaseClient.auth.signOut()');
+for (const reset of ['window.notifPollUsuarioId = null', 'window.notifRealtimeChannel = null', 'window.resetFortunaPreviewDrafts()']) {
+  const at = logout.indexOf(reset);
+  assert.ok(at >= 0 && at < signOutAt, reset + ' must run before waiting for remote sign-out');
+}
 assert.match(ui, /window\.resetFortunaPreviewDrafts/);
 assert.match(ui, /window\.loadFortunaData/);
 assert.match(ui, /summary\.currency \+ ': ' \+ formatMinorAmount/);
@@ -99,21 +104,21 @@ assert.doesNotMatch(html, /fortuna-obligation-due-date/);
 assert.match(html, /aria-live="polite"/);
 assert.match(html, /Por cobrar[\s\S]*Por pagar/);
 assert.match(html, /CUP[\s\S]*USD[\s\S]*EUR/);
-assert.match(html, /ui\.js\?v=171/);
-assert.equal(sw.match(/const CACHE_NAME = 'cuevacoin-shell-v(\d+)'/)?.[1], '171');
-assert.equal(html.match(/const VERSION_FALLBACK = 'V\.(\d+)'/)?.[1], '171');
-assert.equal(app.match(/const VERSION_FALLBACK = 'V\.(\d+)'/)?.[1], '171');
-assert.match(sw, /\/js\/finance\/fortuna\/ui\.js\?v=171/);
+assert.match(html, /ui\.js\?v=172/);
+assert.equal(sw.match(/const CACHE_NAME = 'cuevacoin-shell-v(\d+)'/)?.[1], '172');
+assert.equal(html.match(/const VERSION_FALLBACK = 'V\.(\d+)'/)?.[1], '172');
+assert.equal(app.match(/const VERSION_FALLBACK = 'V\.(\d+)'/)?.[1], '172');
+assert.match(sw, /\/js\/finance\/fortuna\/ui\.js\?v=172/);
 assert.match(sw, /\/js\/finance\/fortuna\/preview-domain\.mjs/);
 assert.match(sw, /\/js\/finance\/fortuna\/api\.mjs/);
 assert.match(sw, /event\.request\.mode === 'navigate'[\s\S]*fetch\(event\.request, \{ cache: 'no-store' \}\)/);
-assert.match(html, /service-worker\.js\?v=171', \{ updateViaCache: 'none' \}/);
-assert.match(html, /show-admin-panel\.js\?v=171/);
-assert.match(html, /show-user-dashboard\.js\?v=171/);
-assert.match(html, /legacy-app\.js\?v=171/);
-assert.match(sw, /legacy-app\.js\?v=171/);
+assert.match(html, /service-worker\.js\?v=172', \{ updateViaCache: 'none' \}/);
+assert.match(html, /show-admin-panel\.js\?v=172/);
+assert.match(html, /show-user-dashboard\.js\?v=172/);
+assert.match(html, /legacy-app\.js\?v=172/);
+assert.match(sw, /legacy-app\.js\?v=172/);
 assert.match(legacyApp, /usuarioAnterior\.esDependiente === usuarioActualizado\.esDependiente/);
-assert.match(html, /navigation\.js\?v=171/);
+assert.match(html, /navigation\.js\?v=172/);
 
 // The UI performs no direct requests and uses only the authenticated dispatcher module.
 assert.match(ui, /from '\.\/api\.mjs'/);
