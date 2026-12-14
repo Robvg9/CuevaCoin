@@ -1,0 +1,5 @@
+# The Linux build and the governed Windows deployment must serve identical bytes.
+/index.html text eol=lf
+/service-worker.js text eol=lf
+/js/core/app.js text eol=lf
+/js/data/notifications.js text eol=lf
