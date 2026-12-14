@@ -58,6 +58,11 @@ assert.match(adminPanel, /cuevacoin_admin_last_section/);
 assert.match(navigation, /cuevacoin_admin_last_section/);
 assert.match(userPanel, /resetFortunaPreviewDrafts/);
 assert.match(logout, /resetFortunaPreviewDrafts/);
+const signOutAt = logout.indexOf('await window.supabaseClient.auth.signOut()');
+for (const reset of ['window.notifPollUsuarioId = null', 'window.notifRealtimeChannel = null', 'window.resetFortunaPreviewDrafts()']) {
+  const at = logout.indexOf(reset);
+  assert.ok(at >= 0 && at < signOutAt, reset + ' must run before waiting for remote sign-out');
+}
 assert.match(ui, /window\.resetFortunaPreviewDrafts/);
 assert.match(ui, /window\.loadFortunaData/);
 assert.match(ui, /summary\.currency \+ ': ' \+ formatMinorAmount/);

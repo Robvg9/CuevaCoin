@@ -33,6 +33,7 @@ export async function actualizarBadgeNotificaciones(usuarioId) {
     }
 
     const request = ++badgeRequest;
+    const ownerAtStart = window.notifPollUsuarioId;
 
     const { count, error } = await _client()
         .from('notificaciones')
@@ -41,6 +42,7 @@ export async function actualizarBadgeNotificaciones(usuarioId) {
         .eq('leida', false);
 
     if (request !== badgeRequest) return;
+    if (ownerAtStart === usuarioId && window.notifPollUsuarioId !== usuarioId) return;
     if (error) {
         console.error('[CuevaCoin] Error revisando notificaciones sin leer:', error.code);
         return;
