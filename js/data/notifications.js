@@ -66,10 +66,12 @@ export function suscribirRealtimeNotificaciones(usuarioId) {
     const client = _client();
 
     if (typeof window !== 'undefined' && window.notifRealtimeChannel) {
-        client.removeChannel(window.notifRealtimeChannel);
+        const previous = window.notifRealtimeChannel;
         window.notifRealtimeChannel = null;
+        client.removeChannel(previous);
     }
 
+    let retryTimer = null;
     const channel = client
         .channel(`notificaciones-${usuarioId}`)
         .on('postgres_changes', {
@@ -78,6 +80,7 @@ export function suscribirRealtimeNotificaciones(usuarioId) {
             table: 'notificaciones',
             filter: `usuario_id=eq.${usuarioId}`,
         }, (payload) => {
+            if (window.notifRealtimeChannel !== channel) return;
             actualizarBadgeNotificaciones(usuarioId);
             if (payload?.new?.tipo_evento === 'recuperacion_cuenta') {
                 try {
@@ -103,21 +106,36 @@ export function suscribirRealtimeNotificaciones(usuarioId) {
                     window.openModal('felicitacion-meta-ahorro-modal');
                 }
             }
-        })
-        .subscribe((status, err) => {
-            if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
-                console.error('Realtime notificaciones no se pudo suscribir:', status, err);
-                setTimeout(() => {
-                    const usuarioActual = JSON.parse(sessionStorage.getItem('cuevacoin_usuario_actual') || 'null');
-                    if (usuarioActual && usuarioActual.id === usuarioId) {
-                        suscribirRealtimeNotificaciones(usuarioId);
-                    }
-                }, 4000);
-            }
         });
 
+    // Publish the active channel before subscribing; callbacks from retired
+    // channels must not replace it or dispatch stale notification events.
+    window.notifRealtimeChannel = channel;
+    channel.subscribe((status, err) => {
+        if (window.notifRealtimeChannel !== channel) return;
+        if (status === 'SUBSCRIBED') {
+            if (retryTimer !== null) clearTimeout(retryTimer);
+            retryTimer = null;
+            return;
+        }
+        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+            if (retryTimer !== null) return;
+            console.error('Realtime notificaciones no se pudo suscribir:', status, err);
+            retryTimer = setTimeout(() => {
+                retryTimer = null;
+                if (window.notifRealtimeChannel !== channel) return;
+                let usuarioActual;
+                try {
+                    usuarioActual = JSON.parse(sessionStorage.getItem('cuevacoin_usuario_actual') || 'null');
+                } catch (_) { return; }
+                if (usuarioActual && usuarioActual.id === usuarioId) {
+                    suscribirRealtimeNotificaciones(usuarioId);
+                }
+            }, 4000);
+        }
+    });
+
     if (typeof window !== 'undefined') {
-        window.notifRealtimeChannel = channel;
         window.notifPollUsuarioId = usuarioId;
         if (window.notifPollInterval) clearInterval(window.notifPollInterval);
         window.notifPollInterval = setInterval(() => {
