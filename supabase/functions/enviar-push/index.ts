@@ -63,7 +63,7 @@
 //   chat grupal en los últimos 30 segundos (chat grupal es visible para
 //   todos, no hay nada nuevo que se esté exponiendo).
 
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.120.0'
 import * as webpush from 'jsr:@negrel/webpush@0.5.0'
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
