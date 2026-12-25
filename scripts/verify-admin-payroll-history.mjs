@@ -140,7 +140,7 @@ assert.ok(releaseVersion, 'HTML fallback must declare the current release versio
 assert.equal(app.match(/VERSION_FALLBACK = 'V\.(\d+)'/)?.[1], releaseVersion, 'App fallback must match the HTML release version');
 assert.equal(sw.match(/const CACHE_NAME = 'cuevacoin-shell-v(\d+)'/)?.[1], releaseVersion, 'PWA cache must match the HTML release version');
 assert.match(index, /destinatarios\.js\?v=155/);
-assert.match(index, /historial-general\.js\?v=155/);
+assert.match(index, /historial-general\.js\?v=156/);
 assert.match(index, /cuevacoin-v155-admin-history-cleanup/);
 for (const path of [
   'js/utils/local-date-range.js',
