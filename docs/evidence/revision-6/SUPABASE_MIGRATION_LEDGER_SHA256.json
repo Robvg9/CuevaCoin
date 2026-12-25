@@ -78,7 +78,8 @@
     "20261123233558_fortuna_cuevacoin_history_migration.sql",
     "20261126161000_battlecruiser_payroll_bridge.sql",
     "20261209221500_bc533_employee_archive_bridge.sql",
-    "20261213124500_bc_salary_reservation_lifecycle.sql"
+    "20261213124500_bc_salary_reservation_lifecycle.sql",
+    "20261225160000_dependent_negative_balance.sql"
   ],
   "recovered": [
     {
@@ -487,6 +488,24 @@
       "applied_to_live": false,
       "execution_status": "pending_review_not_applied",
       "reason": "BC533 coordinated archive candidate; requires both projects' CI and deployment evidence"
+    },
+    {
+      "file": "20261225160000_dependent_negative_balance.sql",
+      "repository_blob_sha": "dae208d63d3a6cde6f809b6b4c3bfe0480ef1ea7",
+      "applied_to_live": false,
+      "execution_status": "pending_review_not_applied",
+      "reason": "Explicit dependent-only loans and salary amortization; requires reviewed CI, merge and coordinated LIVE migration. Fortuna ledger remains unchanged."
     }
-  ]
+  ],
+  "rollback_evidence": {
+    "file": "supabase/rollback/20261225160000_dependent_negative_balance_rollback.sql",
+    "blob_sha": "44edcae911b4bdde910cc03a5896901cf6d598ea",
+    "status": "RECOVERABLE_PRE_RELEASE_SCHEMA_BACKUP",
+    "restores": [
+      "public.admin_ajustes_saldo_idempotencia_tipo_check",
+      "public.admin_ajustar_saldo_atomico(uuid,text,numeric,text,uuid)",
+      "public.admin_operar_nomina_integrado(uuid,uuid,text,numeric,text,uuid,text)"
+    ],
+    "source": "Supabase LIVE pg_get_functiondef and pg_constraint, read-only captured before migration"
+  }
 }

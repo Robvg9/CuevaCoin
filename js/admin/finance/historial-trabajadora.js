@@ -25,6 +25,8 @@ function obtenerInfoTransaccion(tx) {
     switch (tx?.tipo) {
         case 'deposito_admin':
             return { categoria: 'salario', icono: '💵', etiqueta: 'Depósito admin', explicacion: 'El administrador agregó dinero a la cuenta.' };
+        case 'prestamo_admin':
+            return { categoria: 'descuento', icono: '🤝', etiqueta: 'Préstamo / deuda', explicacion: 'Dinero entregado por el propietario. Queda como deuda y se descuenta de próximos pagos.' };
         case 'retiro_admin':
             return cantidad < 0
                 ? { categoria: 'descuento', icono: '➖', etiqueta: 'Descuento admin', explicacion: 'Dinero descontado por el administrador.' }

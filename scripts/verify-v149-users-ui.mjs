@@ -15,8 +15,8 @@ const releaseVersion = index.match(/VERSION_FALLBACK = 'V\.(\d+)'/)?.[1];
 assert.ok(releaseVersion, 'HTML must declare the release version');
 assert.equal(sw.match(/const CACHE_NAME = 'cuevacoin-shell-v(\d+)'/)?.[1], releaseVersion, 'Service worker cache must match the HTML version');
 assert.equal(app.match(/VERSION_FALLBACK = 'V\.(\d+)'/)?.[1], releaseVersion, 'App fallback must match the HTML version');
-assert.match(index, /usuarios\.js\?v=150/);
-assert.match(index, /historial\.js\?v=150/);
+assert.match(index, /usuarios\.js\?v=151/);
+assert.match(index, /historial\.js\?v=151/);
 
 // V148+ offline-first behavior remains in the current release.
 assert.match(index, /comprobarActualizacionAutomatica/);

@@ -1530,7 +1530,7 @@
 
             const cantidad = parseInt(valorCantidadAjuste, 10);
             const tipo = document.getElementById('ajustar-tipo').value;
-            const motivo = document.getElementById('ajustar-motivo').value || 'Ajuste por admin';
+            const motivo = document.getElementById('ajustar-motivo').value || (tipo === 'prestamo' ? 'Préstamo al trabajador' : 'Ajuste por admin');
             const payload = { usuarioId, tipo, cantidad, motivo };
             const idempotencyStorageKey = 'cuevacoin_admin_ajuste_saldo_pendiente';
 
@@ -1635,7 +1635,14 @@
                 }).catch((err) => console.error('Error mandando push de ajuste de saldo:', err));
             }
 
-            showToast('Saldo e historial confirmados. Nuevo saldo: $' + saldoDespues.toFixed(2), 4000);
+            if (tipo === 'prestamo') {
+                const deudaActual = Math.max(0, -saldoDespues);
+                showToast('Préstamo registrado. Deuda pendiente: $' + deudaActual.toFixed(2) + ' CUP.', 5500);
+            } else if (tipo === 'deposito' && saldoDespues < 0) {
+                showToast('Abono aplicado a la deuda. Restan $' + Math.abs(saldoDespues).toFixed(2) + ' CUP.', 5500);
+            } else {
+                showToast('Saldo e historial confirmados. Nuevo saldo: $' + saldoDespues.toFixed(2), 4000);
+            }
             closeModal('ajustar-saldo-modal');
             document.getElementById('ajustar-saldo-form').reset();
             loadAdminUsuarios();

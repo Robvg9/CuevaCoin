@@ -29,6 +29,14 @@ export function loadUserPerfil(usuario) {
     set('perfil-usuario', usuario.usuario);
     const saldoEl = document.getElementById('perfil-saldo');
     if (saldoEl) saldoEl.textContent = Number(usuario.saldo || 0).toFixed(2);
+    const deudaActual = Math.max(0, -Number(usuario.saldo || 0));
+    const deudaEl = document.getElementById('perfil-deuda-cueva');
+    if (deudaEl) {
+        deudaEl.textContent = deudaActual > 0
+            ? '⚠️ Debes al propietario $' + deudaActual.toFixed(2) + ' CUP. Se descontará de tus próximos pagos.'
+            : '';
+        deudaEl.classList.toggle('hidden', deudaActual <= 0);
+    }
     set('perfil-ultima-conexion', formatear(usuario.ultimaConexion));
 
     const setVal = (id, val) => { const el = document.getElementById(id); if (el) el.value = val; };

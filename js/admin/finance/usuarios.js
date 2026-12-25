@@ -100,11 +100,17 @@ export async function loadAdminUsuarios() {
 
         const info = document.createElement('div');
         info.className = 'usuario-card-info';
-        const saldo = crearElementoTexto('span', 'usuario-card-saldo', Number(u.saldo).toFixed(2));
-        saldo.title = 'Saldo disponible';
+        const saldoNumerico = Number(u.saldo || 0);
+        const saldo = crearElementoTexto('span', 'usuario-card-saldo' + (saldoNumerico < 0 ? ' usuario-card-saldo-deuda' : ''), saldoNumerico.toFixed(2));
+        saldo.title = saldoNumerico < 0 ? 'Saldo negativo; deuda con el propietario' : 'Saldo disponible';
         const correoEl = crearElementoTexto('span', 'usuario-card-correo', '✉ ' + correo);
         correoEl.title = 'Correo: ' + String(correo);
         info.appendChild(saldo);
+        if (saldoNumerico < 0) {
+            const deuda = crearElementoTexto('span', 'usuario-card-deuda', 'Debe al propietario: $' + Math.abs(saldoNumerico).toFixed(2) + ' CUP');
+            deuda.style.cssText = 'display:block;color:#b94e4e;font-size:11px;font-weight:700;line-height:1.35;';
+            info.appendChild(deuda);
+        }
         info.appendChild(correoEl);
 
         const meta = document.createElement('div');
@@ -135,7 +141,7 @@ export async function loadAdminUsuarios() {
                     if (typeof window.restaurarUsuario === 'function') window.restaurarUsuario(u.id);
                 }));
         } else {
-            acciones.appendChild(crearBotonAccion('Ajustar', 'btn btn-primary', '',
+            acciones.appendChild(crearBotonAccion('💸 Ajustar / prestar', 'btn btn-primary', 'Registrar abono, descuento o préstamo a esta dependienta',
                 () => {
                     if (typeof window.openAjustarSaldoModal === 'function') window.openAjustarSaldoModal(u.id);
                 }));

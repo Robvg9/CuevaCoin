@@ -135,6 +135,8 @@ export async function pagarSaldoDesdeAdmin(tipo) {
     } finally { window.ocultarCargando(); }
 }
 export function openAjustarSaldoModal(userId) {
+    const form = document.getElementById('ajustar-saldo-form');
+    form?.reset();
     document.getElementById('ajustar-usuario-id').value = userId;
     window.openModal('ajustar-saldo-modal');
 }

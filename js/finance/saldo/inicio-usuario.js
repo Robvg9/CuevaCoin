@@ -13,6 +13,16 @@ export async function loadUserInicio(usuario) {
     document.getElementById('perfil-nombre').textContent = usuario.nombre || usuario.usuario;
     document.getElementById('perfil-usuario').textContent = usuario.usuario;
     document.getElementById('perfil-saldo').textContent = usuario.saldo.toFixed(2);
+    const deudaActual = Math.max(0, -Number(usuario.saldo || 0));
+    const textoDeuda = deudaActual > 0
+        ? '⚠️ Debes al propietario $' + deudaActual.toFixed(2) + ' CUP. Se descontará de tus próximos pagos.'
+        : '';
+    ['user-deuda-cueva', 'perfil-deuda-cueva'].forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.textContent = textoDeuda;
+        el.classList.toggle('hidden', deudaActual <= 0);
+    });
     document.getElementById('perfil-ultima-conexion').textContent = window.formatearUltimaVez(usuario.ultimaConexion);
     window.actualizarEstadoPerfil(usuario);
     loadPreferenciasPrivacidad(usuario);

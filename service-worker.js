@@ -6,7 +6,7 @@
 // nunca a caché, para que la app nunca muestre saldos ni movimientos
 // desactualizados.
 
-const CACHE_NAME = 'cuevacoin-shell-v172';
+const CACHE_NAME = 'cuevacoin-shell-v173';
 const SHELL_FILES = [
   '/',
   '/index.html',
@@ -22,8 +22,14 @@ const SHELL_FILES = [
   '/js/finance/fortuna/api.mjs',
   '/js/data/profiles.js?v=172',
   '/js/data/notifications.js?v=172',
-  '/js/core/app.js?v=172',
-  '/js/legacy-app.js?v=172'
+  '/js/core/app.js?v=173',
+  '/js/legacy-app.js?v=173',
+  '/js/profile/profile-ui.js?v=173',
+  '/js/finance/saldo/inicio-usuario.js?v=173',
+  '/js/finance/history/historial.js?v=151',
+  '/js/admin/finance/usuarios.js?v=151',
+  '/js/admin/finance/historial-trabajadora.js?v=149',
+  '/js/admin/finance/historial-general.js?v=156'
 ];
 
 const EXTERNAL_SHELL_FILES = [
