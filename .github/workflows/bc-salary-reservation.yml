@@ -4,9 +4,22 @@ on:
     branches: [main]
     paths:
       - 'supabase/migrations/20261213124500_bc_salary_reservation_lifecycle.sql'
+      - 'supabase/migrations/20261225160000_dependent_negative_balance.sql'
       - 'supabase/functions/bc-payroll-bridge/**'
       - 'supabase/tests/bc_salary_reservation_*.sql'
+      - 'supabase/tests/dependent_negative_balance_contract.sql'
       - 'scripts/verify-bc-salary-reservation.mjs'
+      - 'scripts/verify-dependent-negative-balance.mjs'
+      - 'index.html'
+      - 'service-worker.js'
+      - 'js/legacy-app.js'
+      - 'js/admin/finance/usuarios.js'
+      - 'js/admin/finance/historial-trabajadora.js'
+      - 'js/admin/finance/historial-general.js'
+      - 'js/admin/finance/pagos.js'
+      - 'js/finance/saldo/inicio-usuario.js'
+      - 'js/profile/profile-ui.js'
+      - 'js/finance/history/historial.js'
       - '.github/workflows/bc-salary-reservation.yml'
 permissions:
   contents: read
@@ -34,9 +47,13 @@ jobs:
           node-version: '22'
       - name: Check static contract
         run: node scripts/verify-bc-salary-reservation.mjs
+      - name: Check dependent negative-balance and salary offset contract
+        run: node scripts/verify-dependent-negative-balance.mjs
       - name: Exercise real salary RPCs on isolated synthetic balances
         run: |
           psql -X -v ON_ERROR_STOP=1 -f supabase/tests/bc_salary_reservation_fixture.sql
           psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261126161000_battlecruiser_payroll_bridge.sql
           psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261213124500_bc_salary_reservation_lifecycle.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261225160000_dependent_negative_balance.sql
           psql -X -v ON_ERROR_STOP=1 -f supabase/tests/bc_salary_reservation_contract.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/tests/dependent_negative_balance_contract.sql
