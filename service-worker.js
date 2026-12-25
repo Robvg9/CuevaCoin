@@ -22,7 +22,7 @@ const SHELL_FILES = [
   '/js/finance/fortuna/api.mjs',
   '/js/data/profiles.js?v=172',
   '/js/data/notifications.js?v=172',
-  '/js/core/app.js?v=172',
+  '/js/core/app.js?v=173',
   '/js/legacy-app.js?v=173',
   '/js/profile/profile-ui.js?v=173',
   '/js/finance/saldo/inicio-usuario.js?v=173',
