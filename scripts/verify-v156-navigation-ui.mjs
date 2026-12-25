@@ -29,11 +29,11 @@ const releaseVersion = index.match(/VERSION_FALLBACK = 'V\.(\d+)'/)?.[1];
 assert.ok(releaseVersion, 'HTML fallback must declare the current release version');
 assert.equal(app.match(/VERSION_FALLBACK = 'V\.(\d+)'/)?.[1], releaseVersion, 'App fallback must match the HTML release version');
 assert.equal(sw.match(/const CACHE_NAME = 'cuevacoin-shell-v(\d+)'/)?.[1], releaseVersion, 'PWA cache must match the HTML release version');
-for (const path of ['js/core/app.js?v=172','js/data/notifications.js?v=172','js/ui/menu-dots.js?v=156','js/ui/notif-panel.js?v=156']) {
+for (const path of ['js/core/app.js?v=173','js/data/notifications.js?v=173','js/ui/menu-dots.js?v=156','js/ui/notif-panel.js?v=156']) {
   assert.ok(index.includes(path), 'Changed module must be cache-busted: ' + path);
 }
 
-assert.ok(sw.includes('/js/data/notifications.js?v=172'), 'Notification module must be precached at the exact HTML asset version');
+assert.ok(sw.includes('/js/data/notifications.js?v=173'), 'Notification module must be precached at the exact HTML asset version');
 
 assert.match(dots, /const hayAviso = !!hayNotif;/, 'Global hamburger dot must depend only on real unread notifications');
 assert.doesNotMatch(dots, /const hayAviso = !!hayNovedad \|\| !!hayNotif/, 'Legacy product-announcement flags must not keep the global dot lit');
