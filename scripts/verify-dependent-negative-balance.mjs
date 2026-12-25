@@ -39,6 +39,6 @@ assert.match(rollback, /admin_ajustes_saldo_idempotencia_tipo_check/);
 assert.ok(rollback.includes("p_tipo NOT IN ('deposito', 'retiro')"), 'rollback restores the original adjustment type guard');
 assert.match(rollback, /IF v_saldo_despues < 0 THEN/);
 assert.match(rollback, /IF v_after<0 THEN/);
-assert.match(rollback, /BEGIN;[\\s\\S]*COMMIT;\\s*$/);
+assert.ok(rollback.includes('\nBEGIN;') && rollback.trimEnd().endsWith('COMMIT;'), 'rollback must be transaction-wrapped');
 assert.match(rollbackSqlTest, /rollback restored original financial functions and constraint/);
 console.log('[DEPENDENT-DEBT] PASS: loan scope, salary offset, UI debt labels, and Fortuna separation');
