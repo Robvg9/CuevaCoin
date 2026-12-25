@@ -491,7 +491,7 @@
     },
     {
       "file": "20261225160000_dependent_negative_balance.sql",
-      "repository_blob_sha": "b2ebec87cf7930a7eaa560e962871d004ff56fe7",
+      "repository_blob_sha": "dae208d63d3a6cde6f809b6b4c3bfe0480ef1ea7",
       "applied_to_live": false,
       "execution_status": "pending_review_not_applied",
       "reason": "Explicit dependent-only loans and salary amortization; requires reviewed CI, merge and coordinated LIVE migration. Fortuna ledger remains unchanged."
