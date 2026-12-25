@@ -175,8 +175,7 @@ BEGIN
            v_transaccion_id,
            false;
 END;
-$function$
-
+$function$;
 
 CREATE OR REPLACE FUNCTION public.admin_operar_nomina_integrado(p_admin_id uuid, p_usuario_id uuid, p_tipo text, p_cantidad numeric, p_motivo text, p_idempotency_key uuid, p_referencia_externa text)
  RETURNS jsonb
@@ -287,7 +286,6 @@ BEGIN
     'tipo',p_tipo,'cantidad',p_cantidad,'saldo_antes',v_target.saldo,
     'saldo_despues',v_after,'transaccion_id',v_tx,'referencia_externa',v_ref);
 END;
-$function$
-
+$function$;
 
 COMMIT;
