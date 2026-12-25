@@ -54,6 +54,7 @@ function transactionQuery(filters) {
         .limit(HISTORY_PAGE_SIZE);
     if (filters.type === 'salarios') query = query.eq('tipo', 'deposito_admin').or('motivo.is.null,motivo.not.ilike.Bono:%');
     else if (filters.type === 'bonos') query = query.eq('tipo', 'deposito_admin').ilike('motivo', 'Bono:%');
+    else if (filters.type === 'prestamos') query = query.eq('tipo', 'prestamo_admin');
     else if (filters.type === 'ajustes') query = query.eq('tipo', 'retiro_admin');
     else if (filters.type === 'retiros') query = query.eq('tipo', 'retiro');
     else if (filters.type === 'transferencias') query = query.eq('tipo', 'transferencia');
@@ -69,6 +70,7 @@ function auditQuery(filters) {
         .limit(HISTORY_PAGE_SIZE);
     if (filters.type === 'salarios') query = query.ilike('accion', '%salario%');
     else if (filters.type === 'bonos') query = query.ilike('accion', '%bono%');
+    else if (filters.type === 'prestamos') query = query.ilike('accion', '%préstamo%');
     else if (filters.type === 'ajustes') query = query.or('accion.ilike.%saldo%,accion.ilike.%ajuste%');
     else if (filters.type === 'retiros') query = query.ilike('accion', '%retiro%');
     else if (filters.type === 'transferencias') query = query.ilike('accion', '%transfer%');
