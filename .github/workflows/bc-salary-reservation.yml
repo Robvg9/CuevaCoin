@@ -8,6 +8,8 @@ on:
       - 'supabase/functions/bc-payroll-bridge/**'
       - 'supabase/tests/bc_salary_reservation_*.sql'
       - 'supabase/tests/dependent_negative_balance_contract.sql'
+      - 'supabase/tests/dependent_negative_balance_rollback_contract.sql'
+      - 'supabase/rollback/20261225160000_dependent_negative_balance_rollback.sql'
       - 'scripts/verify-bc-salary-reservation.mjs'
       - 'scripts/verify-dependent-negative-balance.mjs'
       - 'index.html'
@@ -57,3 +59,5 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261225160000_dependent_negative_balance.sql
           psql -X -v ON_ERROR_STOP=1 -f supabase/tests/bc_salary_reservation_contract.sql
           psql -X -v ON_ERROR_STOP=1 -f supabase/tests/dependent_negative_balance_contract.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/rollback/20261225160000_dependent_negative_balance_rollback.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/tests/dependent_negative_balance_rollback_contract.sql
