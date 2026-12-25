@@ -36,7 +36,7 @@ assert.match(serviceWorker, /cuevacoin-shell-v173/);
 const rollback = read('supabase/rollback/20261225160000_dependent_negative_balance_rollback.sql');
 const rollbackSqlTest = read('supabase/tests/dependent_negative_balance_rollback_contract.sql');
 assert.match(rollback, /admin_ajustes_saldo_idempotencia_tipo_check/);
-assert.match(rollback, /p_tipo NOT IN \\('deposito', 'retiro'\\)/);
+assert.ok(rollback.includes("p_tipo NOT IN ('deposito', 'retiro')"), 'rollback restores the original adjustment type guard');
 assert.match(rollback, /IF v_saldo_despues < 0 THEN/);
 assert.match(rollback, /IF v_after<0 THEN/);
 assert.match(rollback, /BEGIN;[\\s\\S]*COMMIT;\\s*$/);
