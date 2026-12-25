@@ -479,6 +479,17 @@
       "hosted_statement_md5": "481e3a1f21d56dddf628c335e46ace7b",
       "verified_on": "2026-12-13",
       "note": "Read-only comparison of hosted statement to normalized repository SQL; do not replay."
+    },
+    {
+      "file": "20261225160000_dependent_negative_balance.sql",
+      "purpose": "Allow explicit audited loans only for active CuevaCoin dependents; show negative debt balances; amortize debt from future salary credits while preserving guarded withdrawals and keeping Fortuna separate.",
+      "repository_blob_sha": "dae208d63d3a6cde6f809b6b4c3bfe0480ef1ea7",
+      "live_version": "20261225222354",
+      "live_name": "20261225160000_dependent_negative_balance",
+      "applied_to_live": true,
+      "execution_status": "applied_live_and_verified",
+      "verified_on": "2026-12-25",
+      "verification": "Supabase migration registry contains LIVE version 20261225222354; admin_ajustes_saldo_idempotencia_tipo_check includes prestamo; both RPC definitions replaced; rollback-only LIVE smoke test exercised a dependent loan and salary offset, then ROLLBACK confirmed Rosalba remained at 0.00 CUP with zero transacciones."
     }
   ],
   "pending_forward_migrations": [
@@ -488,13 +499,6 @@
       "applied_to_live": false,
       "execution_status": "pending_review_not_applied",
       "reason": "BC533 coordinated archive candidate; requires both projects' CI and deployment evidence"
-    },
-    {
-      "file": "20261225160000_dependent_negative_balance.sql",
-      "repository_blob_sha": "dae208d63d3a6cde6f809b6b4c3bfe0480ef1ea7",
-      "applied_to_live": false,
-      "execution_status": "pending_review_not_applied",
-      "reason": "Explicit dependent-only loans and salary amortization; requires reviewed CI, merge and coordinated LIVE migration. Fortuna ledger remains unchanged."
     }
   ],
   "rollback_evidence": {
