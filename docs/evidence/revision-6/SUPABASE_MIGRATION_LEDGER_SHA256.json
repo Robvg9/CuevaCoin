@@ -79,9 +79,7 @@
     "20261126161000_battlecruiser_payroll_bridge.sql",
     "20261209221500_bc533_employee_archive_bridge.sql",
     "20261213124500_bc_salary_reservation_lifecycle.sql",
-    "20261225160000_dependent_negative_balance.sql",
-    "supabase/rollback/20261225160000_dependent_negative_balance_rollback.sql",
-    "supabase/tests/dependent_negative_balance_rollback_contract.sql"
+    "20261225160000_dependent_negative_balance.sql"
   ],
   "recovered": [
     {
@@ -498,5 +496,16 @@
       "execution_status": "pending_review_not_applied",
       "reason": "Explicit dependent-only loans and salary amortization; requires reviewed CI, merge and coordinated LIVE migration. Fortuna ledger remains unchanged."
     }
-  ]
+  ],
+  "rollback_evidence": {
+    "file": "supabase/rollback/20261225160000_dependent_negative_balance_rollback.sql",
+    "blob_sha": "63d0861ab27311080dbdc441b1cab1f11ef02705",
+    "status": "RECOVERABLE_PRE_RELEASE_SCHEMA_BACKUP",
+    "restores": [
+      "public.admin_ajustes_saldo_idempotencia_tipo_check",
+      "public.admin_ajustar_saldo_atomico(uuid,text,numeric,text,uuid)",
+      "public.admin_operar_nomina_integrado(uuid,uuid,text,numeric,text,uuid,text)"
+    ],
+    "source": "Supabase LIVE pg_get_functiondef and pg_constraint, read-only captured before migration"
+  }
 }
