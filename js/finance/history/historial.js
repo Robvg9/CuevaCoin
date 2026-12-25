@@ -46,6 +46,7 @@ export async function loadUserHistorial(usuarioId) {
     //   - 'deposito_admin'                 -> salario  (amarillo)
     function categoriaTransaccion(t) {
         const cantidad = Number(t.cantidad);
+        if (t.tipo === 'prestamo_admin') return 'prestamo';
         if (t.tipo === 'retiro_admin') return cantidad < 0 ? 'descuento' : 'ajuste';
         if (t.tipo === 'retiro') return 'retiro';
         if (t.tipo === 'deposito_admin') return 'salario';
@@ -92,6 +93,7 @@ export async function loadUserHistorial(usuarioId) {
         salario: 'Salario',
         deposito: 'Depósito',
         ajuste: 'Ajuste',
+        prestamo: 'Préstamo / deuda',
     };
 
     // FIX (v74): pedido del usuario - el historial "no se entiende nada,
@@ -106,6 +108,7 @@ export async function loadUserHistorial(usuarioId) {
         salario: '💵',
         deposito: '➕',
         ajuste: '⚖️',
+        prestamo: '🤝',
     };
     const explicacionTipo = {
         recibido: 'Dinero que otra persona te transfirió',
@@ -114,6 +117,7 @@ export async function loadUserHistorial(usuarioId) {
         salario: 'Pago que el admin te hizo (salario o bono)',
         deposito: 'Dinero que el admin agregó a tu cuenta',
         ajuste: 'Corrección de saldo hecha por el admin',
+        prestamo: 'Dinero entregado por el propietario que queda pendiente y se descontará de próximos pagos',
     };
 
     transaccionesFiltradas.forEach(t => {
