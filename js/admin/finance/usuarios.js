@@ -107,66 +107,7 @@ export async function loadAdminUsuarios() {
         correoEl.title = 'Correo: ' + String(correo);
         info.appendChild(saldo);
         if (saldoNumerico < 0) {
-            const deuda = crearElementoTexto('span', 'usuario-card-deuda', 'Debe al propietario: 
-
-        const meta = document.createElement('div');
-        meta.className = 'usuario-card-meta';
-        const ultimaConexionEl = crearElementoTexto('span', '', '◷ ' + ultimaVez);
-        ultimaConexionEl.title = 'Última conexión: ' + String(ultimaVez);
-        const metaAhorroEl = crearElementoTexto('span', '', '🎯 ' + metaAhorro);
-        metaAhorroEl.title = 'Meta de ahorro: ' + String(metaAhorro);
-        meta.appendChild(ultimaConexionEl);
-        meta.appendChild(metaAhorroEl);
-
-        const acciones = document.createElement('div');
-        acciones.className = 'usuario-card-acciones';
-        acciones.appendChild(crearBotonAccion(
-            '📜 Historial',
-            'btn btn-secondary',
-            'Consultar todos los movimientos financieros de este trabajador',
-            () => {
-                if (typeof window.abrirHistorialTrabajadoraAdmin === 'function') {
-                    window.abrirHistorialTrabajadoraAdmin(u.id);
-                }
-            }
-        ));
-
-        if (estaArchivado) {
-            acciones.appendChild(crearBotonAccion('↩ Restaurar', 'btn btn-secondary', '',
-                () => {
-                    if (typeof window.restaurarUsuario === 'function') window.restaurarUsuario(u.id);
-                }));
-        } else {
-            acciones.appendChild(crearBotonAccion('💸 Ajustar / prestar', 'btn btn-primary', 'Registrar abono, descuento o préstamo a esta dependienta',
-                () => {
-                    if (typeof window.openAjustarSaldoModal === 'function') window.openAjustarSaldoModal(u.id);
-                }));
-            acciones.appendChild(crearBotonAccion(
-                u.estado === 'activo' ? 'Desactivar' : 'Activar',
-                'btn ' + (u.estado === 'activo' ? 'btn-danger' : 'btn-secondary'),
-                '',
-                () => {
-                    if (typeof window.eliminarUsuario === 'function') window.eliminarUsuario(u.id);
-                }
-            ));
-            acciones.appendChild(crearBotonAccion('📦 Archivar', 'btn btn-secondary', '',
-                () => {
-                    if (typeof window.archivarUsuario === 'function') window.archivarUsuario(u.id);
-                }));
-        }
-
-        card.appendChild(header);
-        card.appendChild(info);
-        card.appendChild(meta);
-        card.appendChild(acciones);
-        cardsContainer.appendChild(card);
-    });
-}
-
-if (typeof window !== 'undefined') {
-    window.loadAdminUsuarios = loadAdminUsuarios;
-}
- + Math.abs(saldoNumerico).toFixed(2) + ' CUP');
+            const deuda = crearElementoTexto('span', 'usuario-card-deuda', 'Debe al propietario: $' + Math.abs(saldoNumerico).toFixed(2) + ' CUP');
             deuda.style.cssText = 'display:block;color:#b94e4e;font-size:11px;font-weight:700;line-height:1.35;';
             info.appendChild(deuda);
         }
@@ -200,7 +141,7 @@ if (typeof window !== 'undefined') {
                     if (typeof window.restaurarUsuario === 'function') window.restaurarUsuario(u.id);
                 }));
         } else {
-            acciones.appendChild(crearBotonAccion('Ajustar', 'btn btn-primary', '',
+            acciones.appendChild(crearBotonAccion('💸 Ajustar / prestar', 'btn btn-primary', 'Registrar abono, descuento o préstamo a esta dependienta',
                 () => {
                     if (typeof window.openAjustarSaldoModal === 'function') window.openAjustarSaldoModal(u.id);
                 }));
