@@ -499,7 +499,7 @@
   ],
   "rollback_evidence": {
     "file": "supabase/rollback/20261225160000_dependent_negative_balance_rollback.sql",
-    "blob_sha": "63d0861ab27311080dbdc441b1cab1f11ef02705",
+    "blob_sha": "44edcae911b4bdde910cc03a5896901cf6d598ea",
     "status": "RECOVERABLE_PRE_RELEASE_SCHEMA_BACKUP",
     "restores": [
       "public.admin_ajustes_saldo_idempotencia_tipo_check",
